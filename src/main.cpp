@@ -7,10 +7,13 @@
 
 #include <wledimuudp/audio_sync_v2.hpp>
 #include <wledimuudp/firmware_support.hpp>
+#include <wledimuudp/instrument_pipeline.hpp>
+#include <wledimuudp/sensor_trace.hpp>
 #include <wledimuudp/motion_features.hpp>
 #include <wledimuudp/synthetic_audio_mapper.hpp>
 
 #include "qmi8658_adapter.hpp"
+#include "instrument.hpp"
 
 #if __has_include("wifi.local.hpp")
 #include "wifi.local.hpp"
@@ -26,8 +29,7 @@ using wledimuudp::firmware::MicrosExtender;
 using wledimuudp::firmware::ReconnectGate;
 using wledimuudp::firmware::SenderMode;
 using wledimuudp::firmware::StartupCalibration;
-using wledimuudp::mapping::SyntheticAudioMapper;
-using wledimuudp::motion::MotionFeatureExtractor;
+using wledimuudp::firmware::InstrumentPipeline;
 using wledimuudp::motion::MotionFeatures;
 using wledimuudp::platform::Qmi8658Adapter;
 using wledimuudp::protocol::encode_audio_sync_v2;
@@ -39,7 +41,8 @@ constexpr std::uint32_t kSerialBaud = 115200U;
 
 constexpr std::uint64_t packet_period_us() {
   return wledimuudp::config::kPacketRateHz > 0U
-             ? 1000000ULL / static_cast<std::uint64_t>(wledimuudp::config::kPacketRateHz)
+             ? (1000000ULL + wledimuudp::config::kPacketRateHz - 1U) /
+                   static_cast<std::uint64_t>(wledimuudp::config::kPacketRateHz)
              : 20000ULL;
 }
 
@@ -57,8 +60,8 @@ struct FirmwareCounters {
 };
 
 Qmi8658Adapter imu;
-MotionFeatureExtractor motion;
-SyntheticAudioMapper mapper;
+InstrumentPipeline instrument(wledimuudp::config::boot_instrument_config(),
+                              wledimuudp::config::kPacketRateHz);
 StartupCalibration calibration;
 MicrosExtender monotonic_clock;
 FixedRateGate imu_gate(kImuAcquisitionPeriodUs);
@@ -77,6 +80,9 @@ bool calibrated = false;
 bool latest_features_valid = false;
 bool latest_frame_valid = false;
 bool wifi_was_connected = false;
+bool tracing = false;
+std::uint32_t trace_sequence = 0U;
+std::uint32_t trace_dropped = 0U;
 std::uint64_t next_sensor_probe_us = 0U;
 
 bool credentials_configured() {
@@ -118,7 +124,9 @@ void print_network_target() {
 }
 
 void print_commands() {
-  Serial.println("Commands: d=diagnostic pattern, l=live IMU, r=recalibrate, ?=help");
+  Serial.println("Commands: d=diagnostic, l=live, r=recalibrate, ?=help; "
+                 "1=Balanced, 2=Ambient, 3=Performance, 4=Percussion, 5=Orientation; "
+                 "+/-=sensitivity, [/]=gain; T=start sensor trace, t=stop trace");
 }
 
 void invalidate_live_state() {
@@ -130,8 +138,7 @@ void invalidate_live_state() {
 
 void begin_calibration(const char *reason) {
   calibration.reset();
-  motion.reset();
-  mapper.reset();
+  instrument.reset();
   invalidate_live_state();
   calibrated = false;
   Serial.print("Calibration started: ");
@@ -156,10 +163,96 @@ void print_calibration(const wledimuudp::motion::MotionCalibration &value) {
   Serial.println(value.gyro_noise_floor_dps, 4);
 }
 
+void stop_trace(const char *reason) {
+  if (!tracing) {
+    return;
+  }
+  tracing = false;
+  Serial.print("\n# trace-stop samples=");
+  Serial.print(trace_sequence);
+  Serial.print(" dropped=");
+  Serial.print(trace_dropped);
+  Serial.print(" reason=");
+  Serial.println(reason);
+}
+
+void start_trace() {
+  if (!sensor_healthy || !calibrated) {
+    Serial.println("# trace-refused: wait for healthy IMU and accepted calibration");
+    return;
+  }
+  const auto &cal = instrument.calibration();
+  const auto &cfg = instrument.mapping_config();
+  Serial.print("# WIMU-TRACE-V1 {\"calibration\":{\"gyro_bias_dps\":[");
+  Serial.print(cal.gyro_bias_dps.x, 7);
+  Serial.print(',');
+  Serial.print(cal.gyro_bias_dps.y, 7);
+  Serial.print(',');
+  Serial.print(cal.gyro_bias_dps.z, 7);
+  Serial.print("],\"gravity_reference_g\":");
+  Serial.print(cal.gravity_reference_g, 7);
+  Serial.print(",\"accel_noise_floor_g\":");
+  Serial.print(cal.accel_noise_floor_g, 7);
+  Serial.print(",\"gyro_noise_floor_dps\":");
+  Serial.print(cal.gyro_noise_floor_dps, 7);
+  Serial.print("},\"profile\":\"");
+  Serial.print(wledimuudp::mapping::mapping_profile_slug(cfg.profile));
+  Serial.print("\",\"sensitivity\":");
+  Serial.print(cfg.sensitivity, 4);
+  Serial.print(",\"output_gain\":");
+  Serial.print(cfg.output_gain, 4);
+  Serial.print(",\"response\":");
+  Serial.print(cfg.response, 4);
+  Serial.print(",\"spectral_motion\":");
+  Serial.print(cfg.spectral_motion, 4);
+  Serial.print(",\"packet_rate_hz\":");
+  Serial.print(wledimuudp::config::kPacketRateHz);
+  Serial.println("}");
+  trace_sequence = 0U;
+  trace_dropped = 0U;
+  tracing = true;
+}
+
 void handle_serial_commands() {
-  while (Serial.available() > 0) {
+  // Serial input is bounded. Trace mode accepts only its explicit stop command.
+  for (unsigned processed = 0U; processed < 16U && Serial.available() > 0; ++processed) {
     const int command = Serial.read();
-    if (command == 'd' || command == 'D') {
+    if (tracing) {
+      if (command == 't') {
+        stop_trace("operator");
+        return;
+      }
+      continue;
+    }
+    if (command == 'T') {
+      start_trace();
+      return;
+    }
+    if (command >= '1' && command <= '5') {
+      auto config = instrument.mapping_config();
+      config.profile = static_cast<wledimuudp::mapping::MappingProfile>(command - '0');
+      instrument.set_mapping_config(config);
+      invalidate_live_state();
+      Serial.print("Instrument=");
+      Serial.println(wledimuudp::mapping::mapping_profile_name(config.profile));
+    } else if (command == '+' || command == '-' || command == '[' || command == ']') {
+      auto config = instrument.mapping_config();
+      if (config.profile == wledimuudp::mapping::MappingProfile::kBalancedV1) {
+        Serial.println("Balanced-v1 constants are fixed; select 2..5 for expressive controls.");
+        continue;
+      }
+      if (command == '+' || command == '-') {
+        config.sensitivity += command == '+' ? 0.25F : -0.25F;
+      } else {
+        config.output_gain += command == ']' ? 0.10F : -0.10F;
+      }
+      instrument.set_mapping_config(config);
+      invalidate_live_state();
+      Serial.print("Instrument controls sensitivity=");
+      Serial.print(instrument.mapping_config().sensitivity, 2);
+      Serial.print(" gain=");
+      Serial.println(instrument.mapping_config().output_gain, 2);
+    } else if (command == 'd' || command == 'D') {
       sender_mode = SenderMode::kDiagnostic;
       Serial.println("Sender mode=diagnostic; known synthetic frame does not require IMU input.");
     } else if (command == 'l' || command == 'L') {
@@ -181,25 +274,28 @@ void service_wifi(const std::uint32_t now_ms) {
   if (!credentials_configured()) {
     return;
   }
-
   const bool connected = WiFi.status() == WL_CONNECTED;
   if (connected != wifi_was_connected) {
     wifi_was_connected = connected;
-    if (connected) {
+    if (!connected) {
+      udp.stop();
+    }
+    if (connected && !tracing) {
       Serial.print("Wi-Fi connected local_ip=");
       Serial.println(WiFi.localIP());
       print_network_target();
-    } else {
+    } else if (!connected && !tracing) {
       Serial.println("Wi-Fi disconnected; packet transmission paused.");
     }
   }
-
   if (reconnect_gate.should_attempt(now_ms, connected)) {
     ++counters.reconnect_attempts;
     WiFi.mode(WIFI_STA);
     WiFi.begin(wledimuudp::config::kWifiSsid, wledimuudp::config::kWifiPassword);
-    Serial.print("Wi-Fi connect attempt #");
-    Serial.println(counters.reconnect_attempts);
+    if (!tracing) {
+      Serial.print("Wi-Fi connect attempt #");
+      Serial.println(counters.reconnect_attempts);
+    }
   }
 }
 
@@ -207,7 +303,8 @@ void mark_sensor_failed(const std::uint64_t now_us) {
   sensor_healthy = false;
   calibrated = false;
   invalidate_live_state();
-  mapper.reset();
+  instrument.reset();
+  stop_trace("sensor-failure");
   next_sensor_probe_us = now_us + kSensorRetryPeriodUs;
   Serial.print("IMU read failed status=");
   Serial.print(wledimuudp::platform::qmi8658_status_name(imu.status()));
@@ -255,7 +352,7 @@ void service_sensor(const std::uint64_t now_us) {
     wledimuudp::motion::MotionCalibration accepted{};
     const CalibrationResult result = calibration.finalize(accepted);
     if (result == CalibrationResult::kAccepted) {
-      motion.set_calibration(accepted);
+      instrument.set_calibration(accepted);
       calibrated = true;
       print_calibration(accepted);
     } else {
@@ -267,7 +364,18 @@ void service_sensor(const std::uint64_t now_us) {
     return;
   }
 
-  latest_features = motion.process(sample);
+  if (tracing) {
+    const auto packet = wledimuudp::firmware::encode_sensor_trace({sample, trace_sequence++});
+    if (Serial.availableForWrite() >= static_cast<int>(packet.size())) {
+      if (Serial.write(packet.data(), packet.size()) != packet.size()) {
+        ++trace_dropped;
+      }
+    } else {
+      ++trace_dropped;
+    }
+  }
+
+  latest_features = instrument.process(sample);
   latest_features_valid = latest_features.input_valid;
 }
 
@@ -280,8 +388,15 @@ bool transmit_frame(const wledimuudp::protocol::SyntheticAudioFrame &frame) {
   }
 
   const std::size_t written = udp.write(packet.data(), packet.size());
+  if (written != packet.size()) {
+    // Never endPacket a partial write: that would emit a malformed datagram.
+    udp.stop();
+    ++counters.send_errors;
+    return false;
+  }
   const int result = udp.endPacket();
-  if (written != packet.size() || result != 1) {
+  if (result != 1) {
+    udp.stop();
     ++counters.send_errors;
     return false;
   }
@@ -303,9 +418,16 @@ void service_sender(const std::uint64_t now_us) {
     return;
   }
 
+  wledimuudp::protocol::SyntheticAudioFrame live_frame{};
+  const bool live_generated = instrument.generate(now_us, live_frame);
+  if (sender_mode == SenderMode::kLive && !live_generated) {
+    latest_frame_valid = false;
+    ++counters.skipped_sends;
+    return;
+  }
   latest_frame = sender_mode == SenderMode::kDiagnostic
                      ? wledimuudp::firmware::make_diagnostic_frame()
-                     : mapper.map(latest_features);
+                     : live_frame;
   latest_frame_valid = true;
   ++counters.packets_generated;
   ++counters.packets_generated_window;
@@ -318,6 +440,7 @@ void service_sender(const std::uint64_t now_us) {
   }
 
   transmit_frame(latest_frame);
+  send_gate.defer_from(monotonic_clock.extend(micros()));
 }
 
 void print_feature_status() {
@@ -342,6 +465,16 @@ void print_feature_status() {
   Serial.print(latest_features.angular_speed_dps, 2);
   Serial.print(" jerk_gps=");
   Serial.print(latest_features.jerk_g_per_s, 2);
+  if (latest_features.kinetic_valid) {
+    Serial.print(" roll_deg=");
+    Serial.print(latest_features.roll_deg, 1);
+    Serial.print(" pitch_deg=");
+    Serial.print(latest_features.pitch_deg, 1);
+    Serial.print(" oscillation_hz=");
+    Serial.print(latest_features.oscillation_hz, 2);
+    Serial.print(" gesture=");
+    Serial.print(wledimuudp::motion::motion_gesture_name(latest_features.gesture));
+  }
 }
 
 void print_frame_status() {
@@ -370,7 +503,7 @@ void print_frame_status() {
 }
 
 void service_status(const std::uint64_t now_us) {
-  if (!status_gate.due(now_us)) {
+  if (tracing || !status_gate.due(now_us)) {
     return;
   }
 
@@ -379,8 +512,10 @@ void service_status(const std::uint64_t now_us) {
   Serial.print(wledimuudp::firmware::kFirmwareIdentity);
   Serial.print(" protocol=");
   Serial.print(wledimuudp::firmware::kProtocolIdentity);
-  Serial.print(" mapping=Balanced-v");
-  Serial.print(wledimuudp::mapping::kBalancedProfileVersion);
+  Serial.print(" instrument=");
+  Serial.print(wledimuudp::firmware::kInstrumentIdentity);
+  Serial.print(" mapping=");
+  Serial.print(wledimuudp::mapping::mapping_profile_name(instrument.mapping_config().profile));
   Serial.print(" mode=");
   Serial.print(sender_mode == SenderMode::kDiagnostic ? "diagnostic" : "live");
   Serial.print(" imu=");
@@ -435,8 +570,10 @@ void setup() {
   Serial.println(wledimuudp::firmware::kFirmwareIdentity);
   Serial.print("protocol=");
   Serial.print(wledimuudp::firmware::kProtocolIdentity);
-  Serial.print(" mapping=Balanced-v");
-  Serial.println(wledimuudp::mapping::kBalancedProfileVersion);
+  Serial.print(" instrument=");
+  Serial.print(wledimuudp::firmware::kInstrumentIdentity);
+  Serial.print(" mapping=");
+  Serial.println(wledimuudp::mapping::mapping_profile_name(instrument.mapping_config().profile));
   Serial.print("board=");
   Serial.println(wledimuudp::firmware::kWaveshareEsp32S3Matrix.name);
   Serial.print("QMI8658 I2C SDA=");
@@ -473,11 +610,11 @@ void setup() {
 }
 
 void loop() {
-  const std::uint64_t now_us = monotonic_clock.extend(micros());
   handle_serial_commands();
   service_wifi(millis());
-  service_sensor(now_us);
-  service_sender(now_us);
-  service_status(now_us);
+  // Timestamp each service after potentially slow preceding work.
+  service_sensor(monotonic_clock.extend(micros()));
+  service_sender(monotonic_clock.extend(micros()));
+  service_status(monotonic_clock.extend(micros()));
   yield();
 }

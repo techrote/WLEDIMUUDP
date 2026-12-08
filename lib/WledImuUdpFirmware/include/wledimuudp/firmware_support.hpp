@@ -13,6 +13,7 @@ inline constexpr char kProjectVersion[] = "0.1.0";
 inline constexpr std::uint16_t kReleaseSchemaVersion = 1U;
 inline constexpr char kFirmwareIdentity[] = "WLEDIMUUDP/0.1.0";
 inline constexpr char kProtocolIdentity[] = "AudioSync-V2/00002";
+inline constexpr char kInstrumentIdentity[] = "KINETIC-LIGHT-002";
 
 struct AxisTransform {
   std::array<std::uint8_t, 3> source{0U, 1U, 2U};
@@ -68,6 +69,7 @@ bool decode_qmi8658_motion_data(const std::uint8_t *data, std::size_t size,
 struct CalibrationPolicy {
   std::size_t minimum_samples{256U};
   float max_stationary_gyro_dps{5.0F};
+  float max_accel_direction_change_deg{1.5F};
   float max_accel_magnitude_deviation_g{0.08F};
   float max_accel_noise_floor_g{0.035F};
   float max_gyro_noise_floor_dps{1.5F};
@@ -99,6 +101,9 @@ private:
   motion::CalibrationAccumulator accumulator_;
   bool motion_detected_{false};
   std::size_t invalid_samples_{0U};
+  bool have_sample_{false};
+  std::uint64_t last_timestamp_us_{0U};
+  motion::Vec3 first_accel_unit_{};
 };
 
 struct NetworkConfig {
@@ -140,11 +145,12 @@ public:
 
   void reset();
   bool due(std::uint64_t now_us) noexcept;
+  void defer_from(std::uint64_t now_us) noexcept;
   std::uint64_t period_us() const noexcept;
 
 private:
   std::uint64_t period_us_{1U};
-  std::uint64_t next_due_us_{0U};
+  std::uint64_t last_due_us_{0U};
   bool initialized_{false};
 };
 

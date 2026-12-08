@@ -95,10 +95,14 @@ void StartupCalibration::reset() {
   accumulator_.reset();
   motion_detected_ = false;
   invalid_samples_ = 0U;
+  have_sample_ = false;
+  last_timestamp_us_ = 0U;
+  first_accel_unit_ = {};
 }
 
 bool StartupCalibration::add(const motion::ImuSample &sample) {
-  if (!motion::finite_sample(sample)) {
+  if (!motion::finite_sample(sample) ||
+      (have_sample_ && sample.timestamp_us <= last_timestamp_us_)) {
     ++invalid_samples_;
     return false;
   }
@@ -109,6 +113,24 @@ bool StartupCalibration::add(const motion::ImuSample &sample) {
       gyro_magnitude > policy_.max_stationary_gyro_dps) {
     motion_detected_ = true;
   }
+  if (accel_magnitude > 0.0F) {
+    const motion::Vec3 direction{sample.accel_g.x / accel_magnitude,
+                                  sample.accel_g.y / accel_magnitude,
+                                  sample.accel_g.z / accel_magnitude};
+    if (have_sample_) {
+      const float cosine = direction.x * first_accel_unit_.x +
+                           direction.y * first_accel_unit_.y +
+                           direction.z * first_accel_unit_.z;
+      const float limit = std::cos(policy_.max_accel_direction_change_deg * 0.01745329252F);
+      if (cosine < limit) {
+        motion_detected_ = true;
+      }
+    } else {
+      first_accel_unit_ = direction;
+    }
+  }
+  have_sample_ = true;
+  last_timestamp_us_ = sample.timestamp_us;
   return accumulator_.add(sample);
 }
 
@@ -152,7 +174,7 @@ const CalibrationPolicy &StartupCalibration::policy() const {
 }
 
 ReconnectGate::ReconnectGate(const std::uint32_t interval_ms)
-    : interval_ms_(std::max<std::uint32_t>(interval_ms, 1U)) {}
+    : interval_ms_(std::clamp<std::uint32_t>(interval_ms, 1U, 0x7FFFFFFFU)) {}
 
 void ReconnectGate::reset() {
   next_attempt_ms_ = 0U;
@@ -197,23 +219,30 @@ FixedRateGate::FixedRateGate(const std::uint64_t period_us)
     : period_us_(std::max<std::uint64_t>(period_us, 1U)) {}
 
 void FixedRateGate::reset() {
-  next_due_us_ = 0U;
+  last_due_us_ = 0U;
   initialized_ = false;
 }
 
 bool FixedRateGate::due(const std::uint64_t now_us) noexcept {
   if (!initialized_) {
     initialized_ = true;
-    next_due_us_ = now_us + period_us_;
+    last_due_us_ = now_us;
     return true;
   }
-  if (now_us < next_due_us_) {
+  if (now_us < last_due_us_ || now_us - last_due_us_ < period_us_) {
     return false;
   }
 
-  const std::uint64_t elapsed = now_us - next_due_us_;
-  next_due_us_ += (elapsed / period_us_ + 1U) * period_us_;
+  // Anchor to actual dispatch. Delayed calls never create catch-up bursts.
+  last_due_us_ = now_us;
   return true;
+}
+
+void FixedRateGate::defer_from(const std::uint64_t now_us) noexcept {
+  if (!initialized_ || now_us > last_due_us_) {
+    last_due_us_ = now_us;
+  }
+  initialized_ = true;
 }
 
 std::uint64_t FixedRateGate::period_us() const noexcept {

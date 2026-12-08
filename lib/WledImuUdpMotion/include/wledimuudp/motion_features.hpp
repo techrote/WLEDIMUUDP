@@ -46,6 +46,20 @@ struct MotionConfig {
   float max_dt_s{0.10F};
 };
 
+// Last recognized event, not a continuously asserted command. Kinetic consumers
+// use gesture_sequence/timestamp to retain an event across slower packet ticks.
+enum class MotionGesture : std::uint8_t {
+  kNone,
+  kTap,
+  kDoubleTap,
+  kFlick,
+  kSpin,
+  kShake,
+  kSway,
+};
+
+const char *motion_gesture_name(MotionGesture gesture);
+
 struct MotionFeatures {
   std::uint64_t timestamp_us{0U};
   bool input_valid{false};
@@ -63,6 +77,30 @@ struct MotionFeatures {
   bool impact{false};
   bool still{false};
   float stillness_confidence{0.0F};
+
+  // Kinetic-v1 extensions. The accepted WU-003 extractor leaves these at their
+  // defaults; its existing numerical behavior is deliberately unchanged.
+  bool kinetic_valid{false};
+  bool timing_gap{false};
+  std::uint32_t timing_gap_sequence{0U};
+  float roll_deg{0.0F};
+  float pitch_deg{0.0F};
+  float rotational_energy_dps2{0.0F}; // Smoothed angular speed squared, not joules.
+  float angular_accel_dps2{0.0F};
+  float impact_strength{0.0F}; // 0..1, decays after a detected impact.
+  std::uint32_t impact_sequence{0U};
+  std::uint64_t impact_timestamp_us{0U};
+  float oscillation_hz{0.0F};
+  float oscillation_confidence{0.0F}; // 0..1; zero means no qualified cadence.
+  float oscillation_phase{0.0F};     // Cycles in [0,1), relative to a crossing.
+  float activity_envelope{0.0F};     // Bounded artistic activity proxy, 0..1.
+  float stationary_duration_s{0.0F};
+  bool adaptive_calibration_active{false};
+  MotionGesture gesture{MotionGesture::kNone};
+  bool gesture_event{false};
+  float gesture_strength{0.0F};
+  std::uint32_t gesture_sequence{0U};
+  std::uint64_t gesture_timestamp_us{0U};
 };
 
 class CalibrationAccumulator {

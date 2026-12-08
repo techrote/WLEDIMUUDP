@@ -9,6 +9,7 @@
 #include <iomanip>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -90,13 +91,16 @@ int decode_and_print(std::size_t index, const std::uint8_t *data, std::size_t si
 }
 
 int run_send(const HostOptions &options) {
-  UdpSocket socket;
-  if (!options.dry_run && !socket.valid()) {
-    std::cerr << "socket creation failed, error=" << socket.last_error() << '\n';
-    return 2;
+  std::optional<UdpSocket> socket;
+  if (!options.dry_run) {
+    socket.emplace();
+    if (!socket->valid()) {
+      std::cerr << "socket creation failed, error=" << socket->last_error() << '\n';
+      return 2;
+    }
   }
 
-  const auto period = std::chrono::microseconds(1000000U / options.rate_hz);
+  const auto period = std::chrono::microseconds((1000000U + options.rate_hz - 1U) / options.rate_hz);
   auto next_send = std::chrono::steady_clock::now();
   std::uint32_t sent = 0;
 
@@ -110,11 +114,13 @@ int run_send(const HostOptions &options) {
       print_semantic_frame(std::cout, decoded);
       std::cout << '\n';
     } else {
-      if (!socket.send_to(options.address, options.port, packet.data(), packet.size())) {
-        std::cerr << "send failed at frame " << index << ", error=" << socket.last_error() << '\n';
+      std::this_thread::sleep_until(next_send);
+      if (!socket->send_to(options.address, options.port, packet.data(), packet.size())) {
+        std::cerr << "send failed at frame " << index << ", error=" << socket->last_error() << '\n';
         return 3;
       }
       ++sent;
+      next_send = std::chrono::steady_clock::now() + period;
       if (index == 0U || ((index + 1U) % options.rate_hz) == 0U || index + 1U == options.frames) {
         const auto frame = wledimuudp::host::make_pattern_frame(options.pattern, index);
         std::cout << "sent=" << sent << '/' << options.frames
@@ -125,14 +131,10 @@ int run_send(const HostOptions &options) {
       }
     }
 
-    if (!options.dry_run && index + 1U < options.frames) {
-      next_send += period;
-      std::this_thread::sleep_until(next_send);
-    }
   }
 
   if (!options.dry_run) {
-    std::cout << "send complete: " << sent << " packet(s) at " << options.rate_hz << " Hz\n";
+    std::cout << "send complete: " << sent << " packet(s), rate ceiling=" << options.rate_hz << " Hz\n";
   }
   return 0;
 }
