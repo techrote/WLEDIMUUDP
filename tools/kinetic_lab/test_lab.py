@@ -7,8 +7,10 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
+import tempfile
 import threading
 import unittest
 
@@ -133,6 +135,19 @@ class NativeReplayTests(unittest.TestCase):
         self.assertTrue(info["synthetic_spectrum"])
         self.assertEqual({p["slug"] for p in info["profiles"]},
                          {"balanced", "ambient", "performance", "percussion", "orientation"})
+
+    def test_replaced_engine_cannot_reuse_stale_artifact_identity(self):
+        with tempfile.TemporaryDirectory(prefix="kinetic-engine-test-") as directory:
+            copied = Path(directory) / self.binary.name
+            shutil.copy2(self.binary, copied)
+            engine = NativeEngine(copied)
+            with copied.open("ab") as stream:
+                stream.write(b"\0")
+            with self.assertRaisesRegex(LabError, "changed since startup"):
+                engine.replay(
+                    validate_trace(wrapped(stationary_csv(10))),
+                    validate_config({"calibration": "reference"}), validate_network({}),
+                )
 
     def test_actual_packet_bytes_decode_to_every_displayed_field(self):
         result = self.replay()

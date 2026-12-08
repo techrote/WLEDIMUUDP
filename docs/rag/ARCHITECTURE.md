@@ -1,5 +1,33 @@
 # WLEDIMUUDP — Architecture
 
+## Current KINETIC-LIGHT-002 integration
+
+The WU sections below record the accepted baseline. The current branch extends it as follows; these explicit changes take precedence over the historical single-profile/raw-tracing restrictions below.
+
+```mermaid
+flowchart TD
+  A["QMI adapter or replay samples"] --> P["Shared InstrumentPipeline"]
+  P --> L["Warm legacy motion extractor"]
+  P --> K["Warm kinetic motion extractor"]
+  L --> M["Selected synthetic-spectrum mapper"]
+  K --> M
+  M --> E["Canonical 44-byte encoder"]
+  E --> W["Bounded firmware UDP emission"]
+  E --> H["Offline packet inspector"]
+```
+
+`InstrumentPipeline` owns the two fixed-size extractors and one mapper, plus a packet-time gate. Both extractors consume the same validated samples; profile selection chooses the feature model without a warm-up reset. Common finite/range checks protect the inactive extractor too. Invalid input, stale/future features and sensor gaps notify mapping immediately, consuming old event identities even when no packet is generated. Feature age is capped at 100 ms. Configuration changes reset mapping state and invalidate the exposed feature until the next sample while preserving the generation gate.
+
+Sensor acquisition targets 200 Hz; valid frame generation targets configured 1–50 Hz. The portable rate gate uses minimum elapsed spacing, not a phase accumulator that can catch up in a burst. Firmware anchors further emission spacing to the completed send. A late loop skips backlog. A short UDP write is aborted with `stop()` rather than completed as a malformed partial datagram. Wi-Fi outages leave motion/mapping progression active, including while diagnostics are selected, but suppress live emission. No acknowledgement/retry/sequence bytes are added to WLED packets.
+
+`KineticMotionExtractor` uses gyro-predicted gravity with guarded accelerometer correction, temporal motion statistics and persistent event sequences. It estimates tilt, not absolute heading; squared angular velocity is a rotational activity proxy, not physical energy in joules. Adaptive bias correction has a strict quiet gate, dwell, rate limit and bounds. `SyntheticAudioMapper` preserves Balanced-v1 and adds Ambient, Performance, Percussion and Orientation. The latter's intentional held-pose output is separately documented in `PROJECT.md`.
+
+The default 1 Hz serial diagnostics remain bounded. Optional `T`/`t` tracing emits a separate CRC-protected serial-only `WIMU` record containing raw sensor units/timestamp/sequence. It does not change or wrap the WLED protocol. A trace records input and public calibration, not filter/phase state or actual emitted packets. Replaying starts fresh filters and therefore does not promise a byte-identical continuation of a live device.
+
+Kinetic Lab runs the same C++ pipeline and encoder under a loopback Python server. Independent ideal sensor and packet clocks prevent future-sample leakage and sample-locked rate distortion. Every displayed packet is decoded from actual canonical bytes. HTTP limits, fixed engine selection, origin/host checks, per-launch token and a binary-hash fence keep local simulation bounded and provenance explicit. Browser lighting is illustrative; no UDP sender exists in the evaluator.
+
+Boot-profile PlatformIO targets differ only by their selected default. Public controls live in ignored `instrument.local.hpp`; credentials remain isolated in ignored `wifi.local.hpp`. Runtime profile/controls are volatile. All experimental bundles retain project version 0.1.0 plus the separate `KINETIC-LIGHT-002` instrument identity, source commit/tree and per-file hashes.
+
 ## Runtime data flow
 
 ```text

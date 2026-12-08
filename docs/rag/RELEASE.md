@@ -1,5 +1,13 @@
 # WLEDIMUUDP — Release, Setup and Packaging Contract
 
+## Experimental instrument bundles
+
+KINETIC-LIGHT-002 extends this baseline without declaring a newly accepted project release. `VERSION` and runtime project identity remain **0.1.0**; the separate instrument identity and exact Git commit/tree distinguish the experimental artifacts. `KINETIC_PACKAGING.md` defines the complete Linux/Windows bundle, five credential-free firmware profiles, replay assets, provenance validation and source rebuild path. The legacy bundle contract below remains available for the accepted release tooling.
+
+The current workflow checks out the actual source head. Its `ci_revision` field identifies the triggering GitHub event revision, which may be a synthetic merge ref; it is not a claim that the synthetic merge tree was checked out. The source commit/tree in the kinetic manifest identifies the built tree.
+
+Public expressive settings now use `config/instrument.local.hpp`, separately ignored from `config/wifi.local.hpp`; see `KINETIC_MAPPING.md`. Boot environments and serial keys select all five profiles, optional raw tracing is explicit, and all runtime changes are volatile. These extend the first-release single-profile/one-local-file restrictions recorded below. Placeholder firmware intentionally cannot join Wi-Fi until privately configured and rebuilt. Upload remains a deliberate manual operator action.
+
 ## Release baseline
 
 Project version: **0.1.0**  

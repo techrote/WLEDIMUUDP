@@ -59,16 +59,18 @@ def main() -> int:
             errors.append(f"safe configuration template missing expected token: {token}")
 
     tracked = tracked_files()
-    forbidden_prefixes = (".pio/", "dist/", ".venv/")
+    forbidden_prefixes = (".pio/", ".pio-core/", "dist/", ".venv/")
     for path in tracked:
-        if path == "config/wifi.local.hpp":
-            errors.append("config/wifi.local.hpp must never be tracked")
+        if path.startswith("config/") and path.endswith(".local.hpp"):
+            errors.append(f"local configuration must never be tracked: {path}")
         if path.startswith(forbidden_prefixes):
             errors.append(f"generated build/release debris is tracked: {path}")
 
     ignore = read(".gitignore")
     if "config/wifi.local.hpp" not in ignore:
         errors.append(".gitignore must protect config/wifi.local.hpp")
+    if "config/instrument.local.hpp" not in ignore:
+        errors.append(".gitignore must protect config/instrument.local.hpp")
     if "dist/" not in ignore:
         errors.append(".gitignore must exclude generated release bundles under dist/")
 

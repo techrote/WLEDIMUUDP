@@ -64,6 +64,12 @@ Packet readouts are produced by decoding the canonical encoded bytes in C++.
 They therefore include encoder sanitisation/clamping. The displayed spectrum
 is not a frequency analysis performed by the browser.
 
+When scrubbing through a gap, the last generated packet remains inspectable.
+The UI labels it as historical once the cursor passes the expected packet
+interval, and shows `NO CURRENT FRAME` and `LAST PEAK` instead of implying a
+fresh transmission. Gesture recency advances with the cursor. This is a trace
+inspection convention; it does not model a receiver's hold or fade behaviour.
+
 The lighting panel is a generic ribbon or ring drawing from generated fields.
 Its palette, geometry, brightness and motion are illustrative. It is not a
 stock-WLED effect implementation, does not predict a particular receiver's
@@ -277,14 +283,19 @@ invalid/stale inputs, calibration, parser limits and real loopback HTTP security
 Optional browser qualification requires Playwright in the test environment:
 
 ```sh
-node tools/kinetic_lab/browser_smoke.cjs http://127.0.0.1:8765/ dist/evidence/kinetic-browser
+KINETIC_PROBE=.pio/build/kinetic_probe/program node tools/kinetic_lab/browser_smoke.cjs --spawn dist/evidence/kinetic-browser
 ```
+
+`--spawn` starts a temporary loopback server with the selected native engine and
+stops it when qualification finishes. An existing evaluator URL can be supplied
+instead. `KINETIC_PYTHON` selects the test server interpreter.
 
 `KINETIC_BROWSER=firefox` selects Firefox; Chromium is the default.
 `KINETIC_PLAYWRIGHT_MODULE` and `KINETIC_BROWSER_EXECUTABLE` support explicit
 installed test dependencies. The script exercises playback/scrubbing, inactive
-controls, profile comparison, exact byte equivalence, settings/experiment
-exports, outage modelling, gesture recording, imports, invalid-input handling,
+controls, native gain changes, profile comparison, exact byte equivalence,
+packet-export hashes, settings/experiment exports and experiment reimport,
+outage modelling, historical-frame labels, gesture recording, imports, invalid-input handling,
 JavaScript/CSP errors and 1920×1080 / narrow layout.
 
 Screenshots can exist from intermediate steps; a PASS report is written only

@@ -1,5 +1,13 @@
 # WLEDIMUUDP — Project Contract
 
+## KINETIC-LIGHT-002 extension
+
+The December 2026 mission extends the accepted 0.1.0 baseline with four opt-in instruments, a shared host/firmware pipeline, bounded trace capture and an interactive offline evaluator. The original MVP criteria below continue to describe Balanced-v1. **Orientation-v1 intentionally produces quiet sustained synthetic activity at a held non-neutral pose.** This explicit profile choice supersedes resting-silence/tilt-only-shaping requirements only for that profile. Ambient's long tail must decay; Performance and Percussion must stop exciting when motion and fresh events cease.
+
+The evaluator is a host instrument-development tool. It shows actual canonical packet fields and synthetic spectra with a labelled illustrative lighting response. It neither measures microphone audio nor predicts the output of a particular WLED effect. A stock receiver build must include Audio Reactive support; no receiver source changes are introduced.
+
+Physical distinctiveness, comfort, latency, board axes, calibration performance, Wi-Fi recovery and multiple-receiver delivery require recorded observations under `KINETIC_PHYSICAL_EVALUATION.md`. Host simulations and compiled artifacts do not satisfy those physical criteria. The implementation/evidence ledger is `KINETIC_LIGHT_002.md`.
+
 ## One-sentence purpose
 
 WLEDIMUUDP turns **physical motion from an IMU** into **synthetic WLED Audio Sync V2 UDP data** so that unmodified stock WLED receivers can react to movement using their existing audio-reactive effects.

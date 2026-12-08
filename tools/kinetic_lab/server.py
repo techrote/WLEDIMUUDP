@@ -197,6 +197,8 @@ class NativeEngine:
         self.description = description
 
     def replay(self, trace: dict, config: dict, network: dict) -> dict:
+        if sha256_file(self.path) != self.sha256:
+            raise LabError("Native engine changed since startup; restart Kinetic Lab to use the rebuilt executable")
         args = [str(self.path), "replay", "--profile", config["profile"]]
         for key, flag in (
             ("rate_hz", "--rate"), ("sensitivity", "--sensitivity"),
@@ -223,6 +225,8 @@ class NativeEngine:
             raise LabError("Native replay exceeded the 15 second work limit") from exc
         except OSError as exc:
             raise LabError("Could not execute the native replay engine") from exc
+        if sha256_file(self.path) != self.sha256:
+            raise LabError("Native engine changed during replay; restart Kinetic Lab and repeat the experiment")
         if len(process.stdout) > MAX_OUTPUT_BYTES:
             raise LabError("Native output exceeded the 32 MiB work limit")
         if process.returncode != 0:

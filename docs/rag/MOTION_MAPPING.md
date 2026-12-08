@@ -1,5 +1,11 @@
 # WLEDIMUUDP — Motion Feature and Synthetic-Audio Mapping Contract
 
+## Scope of this baseline
+
+This document remains the accepted WU-003 / **Balanced-v1** numerical contract. KINETIC-LIGHT-002 retains it and adds a separately versioned `KineticMotion-v1` extractor and four opt-in mappers. See `KINETIC_MOTION.md` and `KINETIC_MAPPING.md` for their temporal features, adaptive calibration, envelopes, event rules and bounded controls. All profiles share the canonical serializer.
+
+In the new runtime, `InstrumentPipeline` keeps both extractors warm at sensor cadence, selects the appropriate feature model, and runs mapping on an independent bounded packet clock. Selection or public-control changes reset mapping envelopes/events without discarding orientation history. Orientation-v1 is the explicit held-pose exception to this document's baseline rule that tilt must never create activity.
+
 ## Purpose
 
 This document separates two concerns that must remain independently tunable:
@@ -182,13 +188,7 @@ Configuration is explicit and deterministic. Changing it does not alter the WLED
 
 ## Mapping profiles
 
-Balanced-v1 is the only implemented MVP profile. The architecture may later support additional profiles without duplicating the protocol/network stack. Candidate future profiles remain:
-
-- **Flow** — emphasises tilt-shaped sweeps and slow movement;
-- **Percussive** — emphasises jerk/taps/impacts;
-- **Spin** — emphasises angular motion and spectral movement.
-
-Any additional profile must be configuration/data over the same tested feature primitives rather than an unrelated signal pipeline.
+Balanced-v1 remains the accepted MVP default. KINETIC-LIGHT-002 implements **AmbientFlow-v1**, **KineticPerformance-v1**, **Percussion-v1** and **Orientation-v1** as opt-in profiles over the shared tested `KineticMotion-v1` features and `InstrumentPipeline`. They use the same canonical packet and transport stack. Their exact control ranges, envelope behavior, persistent event rules and synthetic characterization are specified in `KINETIC_MAPPING.md`.
 
 ## Synthetic trace fixtures
 

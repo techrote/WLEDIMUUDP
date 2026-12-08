@@ -242,6 +242,10 @@ void handle_serial_commands() {
         continue;
       }
       if (command == '+' || command == '-') {
+        if (config.profile == wledimuudp::mapping::MappingProfile::kOrientationV1) {
+          Serial.println("Orientation-v1 uses pose; motion sensitivity is inactive. Use [/]=gain.");
+          continue;
+        }
         config.sensitivity += command == '+' ? 0.25F : -0.25F;
       } else {
         config.output_gain += command == ']' ? 0.10F : -0.10F;

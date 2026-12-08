@@ -8,6 +8,17 @@ WLEDIMUUDP uses semantic project versions (`MAJOR.MINOR.PATCH`) independently fr
 
 Protocol and mapper identities are reported separately because a project release can change without changing `AudioSync-V2/00002` or `Balanced-v1`.
 
+## Unreleased — KINETIC-LIGHT-RENAISSANCE-002
+
+- Four opt-in synthetic-spectrum instruments: Ambient, Performance, Percussion and Orientation; preserved Balanced-v1 mapping and exact stock Audio Sync V2 ABI.
+- Kinetic motion features, guarded tilt estimation, temporal gestures/oscillation, stillness and bounded adaptive gyro bias correction.
+- Shared warm firmware/host pipeline, strict stale/invalid handling, minimum packet spacing after delays, UDP short-write abort and no reconnect catch-up.
+- Actual-packet offline Kinetic Lab, profile comparisons, synthetic score/pad input, illustrative lighting and provenance-aware trace/config exports.
+- Explicit serial sensor recording with CRC and sequence-loss accounting, replayable synthetic fixtures and numerical characterization.
+- Five selectable boot images, Linux/Windows qualification and source-bound experimental bundles; manual physical procedure and unperformed observation ledger.
+
+Physical lighting, live IMU, RF recovery and end-to-end latency remain pending until recorded. This branch does not change `VERSION` or declare a new accepted release.
+
 ## 0.1.0 — 2026-09-17
 
 Initial hardened release baseline.

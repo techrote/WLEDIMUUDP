@@ -141,7 +141,7 @@
       state.renderedTrace = trace;
       state.pending = false;
       state.packetKey = "";
-      state.time = live ? result.summary.duration_us / 1e6 : Math.min(state.time || 4, result.summary.duration_us / 1e6);
+      state.time = live ? result.summary.duration_us / 1e6 : Math.min(Math.max(0, state.time), result.summary.duration_us / 1e6);
       $("scrub").max = String(result.summary.duration_us / 1e6);
       updateEvidence();
       updateSummary();
@@ -210,6 +210,10 @@
       if (frames[mid].t_us <= target) low = mid; else high = mid - 1;
     }
     return frames[low];
+  }
+
+  function frameIsCurrent(frame) {
+    return !!frame && !!state.run && state.time * 1e6 - frame.t_us <= state.run.summary.packet_period_us * 1.5;
   }
 
   function canvasContext(canvas) {
@@ -296,6 +300,9 @@
     if (!packet) {
       c.font = "10px ui-monospace,Consolas,monospace"; c.fillStyle = "#7898ad"; c.textAlign = "center";
       c.fillText(state.run ? "CALIBRATION / NO GENERATED FRAME" : "NATIVE REPLAY NOT YET LOADED", w / 2, h * 0.78);
+    } else if (!frameIsCurrent(frame)) {
+      c.font = "10px ui-monospace,Consolas,monospace"; c.fillStyle = "#a6bdce"; c.textAlign = "center";
+      c.fillText("HISTORICAL PACKET · no new frame at this time", w / 2, h * 0.86);
     }
   }
 
@@ -326,14 +333,15 @@
     text("spectrumAccessible", bands.map((value, index) => "Band " + index + ": " + value).join("; "));
   }
 
-  function plotLine(c, frames, durationUs, key, color, left, top, width, height, alpha = 1) {
+  function plotLine(c, frames, durationUs, key, color, left, top, width, height, alpha = 1, periodUs = 20000) {
     if (!frames.length) return;
     c.strokeStyle = color; c.globalAlpha = alpha; c.lineWidth = key === "sampleSmth" ? 1.9 : 1;
     c.beginPath();
     frames.forEach((frame, index) => {
       const x = left + width * frame.t_us / Math.max(1, durationUs);
       const y = top + height * (1 - Math.min(255, frame.packet[key]) / 255);
-      if (index === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      if (index === 0 || frame.t_us - frames[index - 1].t_us > periodUs * 1.5) c.moveTo(x, y);
+      else c.lineTo(x, y);
     });
     c.stroke(); c.globalAlpha = 1;
   }
@@ -362,8 +370,8 @@
     if (first && first.t_us > 0) {
       c.fillStyle = "#31475842"; c.fillRect(left, top, cw * first.t_us / total, ch);
     }
-    plotLine(c, state.run.frames, total, "sampleRaw", "#6eaff6", left, top, cw, ch, 0.52);
-    plotLine(c, state.run.frames, total, "sampleSmth", "#71e0cd", left, top, cw, ch);
+    plotLine(c, state.run.frames, total, "sampleRaw", "#6eaff6", left, top, cw, ch, 0.52, state.run.summary.packet_period_us);
+    plotLine(c, state.run.frames, total, "sampleSmth", "#71e0cd", left, top, cw, ch, 1, state.run.summary.packet_period_us);
     for (const event of state.run.events) {
       if (event.event === "calibration") continue;
       const x = left + cw * event.t_us / total;
@@ -393,14 +401,19 @@
     const qualified = f && f.oscillation_confidence > 0.1;
     text("cadenceMetric", qualified ? f.oscillation_hz.toFixed(2) + " Hz" : "—");
     text("cadenceConfidence", f && f.kinetic_valid ? "Confidence " + Math.round(f.oscillation_confidence * 100) + "%" : "Not available in the legacy extractor");
-    const age = f && f.gesture_timestamp_us ? (frame.timestamp_us - f.gesture_timestamp_us) / 1e6 : Infinity;
-    const activeGesture = f && f.gesture !== "none" && age < 0.7;
+    // The cursor continues through gaps; a held historical packet must not
+    // freeze gesture recency or imply that a new peak was generated.
+    const age = f && f.gesture_timestamp_us
+      ? state.time - (f.gesture_timestamp_us - state.run.meta.origin_timestamp_us) / 1e6 : Infinity;
+    const activeGesture = f && f.gesture !== "none" && age >= 0 && age < 0.7;
     text("gestureTag", activeGesture ? f.gesture.toUpperCase() : f && f.still ? "STILL" : "NO RECENT GESTURE");
     $("gestureTag").classList.toggle("active", !!activeGesture);
-    text("peakTag", "PEAK " + (frame ? frame.packet.samplePeak : 0));
-    $("peakTag").classList.toggle("active", !!frame && frame.packet.samplePeak === 1);
-    text("transportTag", frame ? frame.emission_eligible ? "ELIGIBLE · NOT SENT" : "MODELLED SEND SUPPRESSED" : "NO GENERATED FRAME");
-    $("transportTag").classList.toggle("on", !!frame && frame.emission_eligible);
+    const fresh = frameIsCurrent(frame);
+    text("peakTag", (frame && !fresh ? "LAST PEAK " : "PEAK ") + (frame ? frame.packet.samplePeak : 0));
+    $("peakTag").classList.toggle("active", fresh && frame.packet.samplePeak === 1);
+    text("transportTag", fresh ? frame.emission_eligible ? "ELIGIBLE · NOT SENT" : "MODELLED SEND SUPPRESSED" : "NO CURRENT FRAME");
+    $("transportTag").classList.toggle("on", !!fresh && frame.emission_eligible);
+    $("copyHex").disabled = !frame || state.pending || state.recording;
     $("scrub").value = String(state.time);
     text("timeReadout", state.time.toFixed(2) + " / " + duration().toFixed(2) + " s");
   }
@@ -539,7 +552,7 @@
       c.fillStyle = "#638399"; c.textAlign = "right"; c.fillText(String(value), left - 8, y + 3);
     }
     for (const run of state.comparison) {
-      plotLine(c, run.frames, run.summary.duration_us, "sampleSmth", profiles[run.meta.config.profile].color, left, top, cw, ch, 0.9);
+      plotLine(c, run.frames, run.summary.duration_us, "sampleSmth", profiles[run.meta.config.profile].color, left, top, cw, ch, 0.9, run.summary.packet_period_us * (run.comparison_stride || 1));
     }
   }
 
