@@ -67,12 +67,22 @@ float level_value(const float energy, const float gain) noexcept {
 
 } // namespace
 
-SyntheticAudioMapper::SyntheticAudioMapper(MappingConfig config) : config_(config) {
-  reset();
+SyntheticAudioMapper::SyntheticAudioMapper(MappingConfig config) {
+  set_config(config);
 }
 
 void SyntheticAudioMapper::reset() {
   previous_impact_ = false;
+  clear_kinetic_envelopes();
+  last_timestamp_us_ = 0U;
+  last_peak_us_ = 0U;
+  last_gesture_sequence_ = 0U;
+  last_impact_sequence_ = 0U;
+  last_cycle_sequence_ = 0U;
+  last_gap_sequence_ = 0U;
+  temporal_initialized_ = false;
+  temporal_suspended_ = false;
+  peak_seen_ = false;
   last_frame_ = {};
   last_frame_.major_peak =
       std::isfinite(config_.quiet_major_peak_hz) && config_.quiet_major_peak_hz > 0.0F
@@ -85,6 +95,10 @@ const MappingConfig &SyntheticAudioMapper::config() const {
 }
 
 protocol::SyntheticAudioFrame SyntheticAudioMapper::map(const motion::MotionFeatures &features) {
+  if (config_.profile != MappingProfile::kBalancedV1) {
+    return map_kinetic(features);
+  }
+
   if (!features.input_valid) {
     auto rejected = last_frame_;
     rejected.sample_peak = false;

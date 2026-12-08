@@ -1,6 +1,7 @@
 #include <wledimuudp/instrument_pipeline.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace wledimuudp::firmware {
 namespace {
@@ -37,13 +38,27 @@ void InstrumentPipeline::set_calibration(const motion::MotionCalibration &calibr
 void InstrumentPipeline::set_mapping_config(const mapping::MappingConfig &config) {
   mapper_.set_config(config);
   // Keep cadence armed across changes so repeated selection cannot flood UDP.
-  legacy_motion_.reset();
-  kinetic_motion_.reset();
+  // Keep both gravity estimates warm across profile/parameter changes.
   features_ = {};
 }
 
 motion::MotionFeatures InstrumentPipeline::process(const motion::ImuSample &sample) {
-  features_ = uses_kinetic_motion() ? kinetic_motion_.process(sample) : legacy_motion_.process(sample);
+  auto checked = sample;
+  // Apply the public sensor-domain bounds before warming either extractor.
+  // Otherwise an invalid sample in a kinetic profile could poison the inactive
+  // legacy state and become visible on a later switch to Balanced-v1.
+  const bool bounded =
+      std::fabs(sample.accel_g.x) <= 32.0F && std::fabs(sample.accel_g.y) <= 32.0F &&
+      std::fabs(sample.accel_g.z) <= 32.0F && std::fabs(sample.gyro_dps.x) <= 4096.0F &&
+      std::fabs(sample.gyro_dps.y) <= 4096.0F && std::fabs(sample.gyro_dps.z) <= 4096.0F;
+  checked.valid = motion::finite_sample(sample) && bounded;
+  const auto legacy = legacy_motion_.process(checked);
+  const auto kinetic = kinetic_motion_.process(checked);
+  features_ = uses_kinetic_motion() ? kinetic : legacy;
+  if (!features_.input_valid) {
+    // Suspend event state even when no packet will be generated.
+    mapper_.map(features_);
+  }
   return features_;
 }
 
@@ -55,6 +70,9 @@ bool InstrumentPipeline::generate(const std::uint64_t now_us,
   }
   if (!features_.input_valid || now_us < features_.timestamp_us ||
       now_us - features_.timestamp_us > kMaximumFeatureAgeUs) {
+    auto invalid = features_;
+    invalid.input_valid = false;
+    mapper_.map(invalid);
     return false;
   }
   frame = mapper_.map(features_);

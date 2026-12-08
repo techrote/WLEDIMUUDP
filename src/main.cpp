@@ -25,11 +25,11 @@ namespace {
 
 using wledimuudp::firmware::CalibrationResult;
 using wledimuudp::firmware::FixedRateGate;
+using wledimuudp::firmware::InstrumentPipeline;
 using wledimuudp::firmware::MicrosExtender;
 using wledimuudp::firmware::ReconnectGate;
 using wledimuudp::firmware::SenderMode;
 using wledimuudp::firmware::StartupCalibration;
-using wledimuudp::firmware::InstrumentPipeline;
 using wledimuudp::motion::MotionFeatures;
 using wledimuudp::platform::Qmi8658Adapter;
 using wledimuudp::protocol::encode_audio_sync_v2;

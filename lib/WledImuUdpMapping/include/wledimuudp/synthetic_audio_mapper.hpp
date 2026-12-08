@@ -17,7 +17,16 @@ inline constexpr std::array<float, 16> kBalancedBandCentersHz{
 
 enum class MappingProfile : std::uint8_t {
   kBalancedV1 = 1,
+  kAmbientFlowV1 = 2,
+  kKineticPerformanceV1 = 3,
+  kPercussionV1 = 4,
+  kOrientationV1 = 5,
 };
+
+// Stable operator-facing identities. Unknown strings do not change `out`.
+const char *mapping_profile_name(MappingProfile profile) noexcept;
+const char *mapping_profile_slug(MappingProfile profile) noexcept;
+bool parse_mapping_profile(const char *text, MappingProfile &out) noexcept;
 
 struct MappingConfig {
   MappingProfile profile{MappingProfile::kBalancedV1};
@@ -32,6 +41,14 @@ struct MappingConfig {
   float shake_to_impact_crossfeed{0.20F};
   float orientation_bias_strength{0.65F};
   float quiet_major_peak_hz{1.0F};
+
+  // Kinetic profiles only. Balanced-v1 retains its accepted constants/semantics.
+  // Config construction clamps finite values and replaces non-finite values
+  // with these defaults, before any value enters the steady-state DSP path.
+  float sensitivity{1.0F};      // 0.25..4: motion excitation scale.
+  float output_gain{1.0F};      // 0..2: synthetic level/spectrum gain; 0 mutes.
+  float response{1.0F};         // 0.25..4: larger is faster attack/release.
+  float spectral_motion{0.70F}; // 0..1: spectral sweep/tilt depth.
 };
 
 class SyntheticAudioMapper {
@@ -39,13 +56,31 @@ public:
   explicit SyntheticAudioMapper(MappingConfig config = {});
 
   void reset();
+  void set_config(const MappingConfig &config);
   const MappingConfig &config() const;
   protocol::SyntheticAudioFrame map(const motion::MotionFeatures &features);
 
 private:
+  protocol::SyntheticAudioFrame map_kinetic(const motion::MotionFeatures &features);
+  void clear_kinetic_envelopes();
+
   MappingConfig config_{};
   protocol::SyntheticAudioFrame last_frame_{};
   bool previous_impact_{false};
+  std::array<float, 4> voices_{};
+  std::array<float, 16> band_envelopes_{};
+  float level_envelope_{0.0F};
+  float spectral_position_{5.0F};
+  float sweep_phase_{0.0F};
+  std::uint64_t last_timestamp_us_{0U};
+  std::uint64_t last_peak_us_{0U};
+  std::uint32_t last_gesture_sequence_{0U};
+  std::uint32_t last_impact_sequence_{0U};
+  std::uint32_t last_cycle_sequence_{0U};
+  std::uint32_t last_gap_sequence_{0U};
+  bool temporal_initialized_{false};
+  bool temporal_suspended_{false};
+  bool peak_seen_{false};
 };
 
 float spectral_magnitude(const protocol::SyntheticAudioFrame &frame) noexcept;

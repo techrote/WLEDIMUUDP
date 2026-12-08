@@ -1,0 +1,95 @@
+{
+  "schema": "wledimuudp.qualification-source.v1",
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+  "source_worktree_revision": "6ea09399deb388a5d110fbea734b5cac645bb765",
+  "worktree_dirty": true,
+  "files": [
+    {
+      "path": "lib/WledImuUdpCore/include/wledimuudp/audio_sync_v2.hpp",
+      "sha256": "88549e1bdfbde38adae0121a89e8f88759dc08d51598f14da94c55fd0ded65a3",
+      "bytes": 1507
+    },
+    {
+      "path": "lib/WledImuUdpCore/src/audio_sync_v2.cpp",
+      "sha256": "180be0eb5557394dc2cc7979a0a4eeff0087b7a199406263db08663d2a6b18c1",
+      "bytes": 4575
+    },
+    {
+      "path": "lib/WledImuUdpFirmware/include/wledimuudp/firmware_support.hpp",
+      "sha256": "c05fa5147d21e557152d24b3a27cbf9dbc6b68c3cfd0ddc2dac6b37a9cd1ee20",
+      "bytes": 5216
+    },
+    {
+      "path": "lib/WledImuUdpFirmware/include/wledimuudp/instrument_pipeline.hpp",
+      "sha256": "14174abd62d2b7473539178c796a5fb9a21cba1389318348e09b9e976e3b207a",
+      "bytes": 1358
+    },
+    {
+      "path": "lib/WledImuUdpFirmware/include/wledimuudp/sensor_trace.hpp",
+      "sha256": "741cb0ec5a770e33dc5f20036e9f4ba738617b86a5318aff0970a713dfb59858",
+      "bytes": 901
+    },
+    {
+      "path": "lib/WledImuUdpFirmware/src/firmware_support.cpp",
+      "sha256": "19fc5c45f31986028709efa08dec2931b01603f3bf5b4a4ad4f214b3d2dee1a8",
+      "bytes": 9579
+    },
+    {
+      "path": "lib/WledImuUdpFirmware/src/instrument_pipeline.cpp",
+      "sha256": "d1a287c443257eaeb37a0ecd3d8198e2d86485fba8faab8277e4b0f860e95a3f",
+      "bytes": 3432
+    },
+    {
+      "path": "lib/WledImuUdpFirmware/src/sensor_trace.cpp",
+      "sha256": "3f2f564080d115990b867f1b054f49d87ab71ae61218bdf85b81b29887ab91f9",
+      "bytes": 3843
+    },
+    {
+      "path": "lib/WledImuUdpMapping/include/wledimuudp/synthetic_audio_mapper.hpp",
+      "sha256": "03fb93129cf49bbb7c11fe0eafccf1b3c779f6637f73ad9fb49f5dca4c88940a",
+      "bytes": 3188
+    },
+    {
+      "path": "lib/WledImuUdpMapping/src/kinetic_audio_mapper.cpp",
+      "sha256": "6b8ef480020a8cd5143f96f91e60e3d7fdddaa36aed394bd43c8aec810740a1c",
+      "bytes": 18494
+    },
+    {
+      "path": "lib/WledImuUdpMapping/src/synthetic_audio_mapper.cpp",
+      "sha256": "f8723c92d9cf2af536d9819f2af187645c64de619d1b5982ac01947aa1a26f06",
+      "bytes": 5696
+    },
+    {
+      "path": "lib/WledImuUdpMotion/include/wledimuudp/kinetic_motion.hpp",
+      "sha256": "82129357655ec8817ce0fd3e3a697a9785afe4aea93fece5b0228794cb8d8838",
+      "bytes": 3079
+    },
+    {
+      "path": "lib/WledImuUdpMotion/include/wledimuudp/motion_features.hpp",
+      "sha256": "cfa738d3769c8c24d861b69158b50739108f046aed37f2df96542bf3dacb254c",
+      "bytes": 4479
+    },
+    {
+      "path": "lib/WledImuUdpMotion/src/kinetic_motion.cpp",
+      "sha256": "04779008391aa7d20f57cfe0dfebdc7180bece4f3e15c94cc5ea96fe93175a06",
+      "bytes": 23164
+    },
+    {
+      "path": "lib/WledImuUdpMotion/src/motion_features.cpp",
+      "sha256": "d14db87bfc0911c126663f40ea87d13385723c889fbab99caddd1c2d57ca432a",
+      "bytes": 8804
+    },
+    {
+      "path": "scripts/benchmark_kinetic.cpp",
+      "sha256": "77bbb6d4672e4184a7615cefec2e92e8ced22c98f40cb7f0909f13965dd825b8",
+      "bytes": 22825
+    },
+    {
+      "path": "test/fixtures/kinetic_traces.hpp",
+      "sha256": "26598d3647f3fd1aee57ae2cf5d248aac4151b531bbbd192b4a996f0bf6df778",
+      "bytes": 4578
+    }
+  ]
+}

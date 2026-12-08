@@ -15,7 +15,7 @@ SCORES = (
     {"id": "ambient", "name": "Tidal arc", "description": "Slow tilting, gentle translation and a long quiet release.", "profile": "ambient"},
     {"id": "performance", "name": "Handheld phrase", "description": "Flicks, a spin, taps and broad gestures in one expressive phrase.", "profile": "performance"},
     {"id": "percussion", "name": "Pulse study", "description": "Accented impacts and paired taps at an editable tempo.", "profile": "percussion"},
-    {"id": "orientation", "name": "Tilt compass", "description": "An orientation orbit, a held tilt and an unforced return to stillness.", "profile": "orientation"},
+    {"id": "orientation", "name": "Pose orbit", "description": "An orientation orbit, a held tilt and an unforced return to stillness.", "profile": "orientation"},
     {"id": "still", "name": "Quiet reference", "description": "Seeded low sensor noise around level stationary gravity.", "profile": "balanced"},
     {"id": "recovery", "name": "Interrupted gesture", "description": "Motion interrupted by invalid samples and a timestamp gap.", "profile": "performance"},
     {"id": "showcase", "name": "Four movements", "description": "Ambient motion, handheld rotation, percussion and a quiet finale.", "profile": "performance"},

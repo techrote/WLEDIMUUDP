@@ -92,8 +92,10 @@ struct MotionFeatures {
   std::uint64_t impact_timestamp_us{0U};
   float oscillation_hz{0.0F};
   float oscillation_confidence{0.0F}; // 0..1; zero means no qualified cadence.
-  float oscillation_phase{0.0F};     // Cycles in [0,1), relative to a crossing.
-  float activity_envelope{0.0F};     // Bounded artistic activity proxy, 0..1.
+  float oscillation_phase{0.0F};      // Cycles in [0,1), relative to a crossing.
+  std::uint32_t oscillation_cycle_sequence{0U};
+  std::uint64_t oscillation_cycle_timestamp_us{0U};
+  float activity_envelope{0.0F}; // Bounded artistic activity proxy, 0..1.
   float stationary_duration_s{0.0F};
   bool adaptive_calibration_active{false};
   MotionGesture gesture{MotionGesture::kNone};

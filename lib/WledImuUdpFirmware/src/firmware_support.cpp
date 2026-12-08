@@ -115,11 +115,10 @@ bool StartupCalibration::add(const motion::ImuSample &sample) {
   }
   if (accel_magnitude > 0.0F) {
     const motion::Vec3 direction{sample.accel_g.x / accel_magnitude,
-                                  sample.accel_g.y / accel_magnitude,
-                                  sample.accel_g.z / accel_magnitude};
+                                 sample.accel_g.y / accel_magnitude,
+                                 sample.accel_g.z / accel_magnitude};
     if (have_sample_) {
-      const float cosine = direction.x * first_accel_unit_.x +
-                           direction.y * first_accel_unit_.y +
+      const float cosine = direction.x * first_accel_unit_.x + direction.y * first_accel_unit_.y +
                            direction.z * first_accel_unit_.z;
       const float limit = std::cos(policy_.max_accel_direction_change_deg * 0.01745329252F);
       if (cosine < limit) {

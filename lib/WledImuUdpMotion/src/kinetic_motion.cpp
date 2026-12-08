@@ -36,7 +36,7 @@ float unit(const float value) {
 }
 
 float bounded(const float value, const float low, const float high, const float fallback) {
-  return std::isfinite(value) ? std::clamp(value, low, high) : fallback;
+  return std::clamp(std::isfinite(value) ? value : fallback, low, high);
 }
 
 float smoothing(const float dt_s, const float tau_s) {
@@ -80,11 +80,11 @@ KineticMotionConfig sanitized_config(KineticMotionConfig c) {
   c.maximum_contiguous_dt_s =
       bounded(c.maximum_contiguous_dt_s, 0.04F, 0.25F, d.maximum_contiguous_dt_s);
   c.gravity_correction_time_constant_s = bounded(c.gravity_correction_time_constant_s, 0.10F, 10.0F,
-                                                d.gravity_correction_time_constant_s);
+                                                 d.gravity_correction_time_constant_s);
   c.gravity_confidence_tolerance_g =
       bounded(c.gravity_confidence_tolerance_g, 0.05F, 0.50F, d.gravity_confidence_tolerance_g);
-  c.gravity_correction_residual_limit_g = bounded(c.gravity_correction_residual_limit_g, 0.10F, 0.75F,
-                                                d.gravity_correction_residual_limit_g);
+  c.gravity_correction_residual_limit_g = bounded(c.gravity_correction_residual_limit_g, 0.10F,
+                                                  0.75F, d.gravity_correction_residual_limit_g);
   c.energy_smoothing_time_constant_s =
       bounded(c.energy_smoothing_time_constant_s, 0.01F, 3.0F, d.energy_smoothing_time_constant_s);
   c.stillness_hold_s = bounded(c.stillness_hold_s, 0.10F, 5.0F, d.stillness_hold_s);
@@ -99,9 +99,8 @@ KineticMotionConfig sanitized_config(KineticMotionConfig c) {
   c.impact_latch_s = bounded(c.impact_latch_s, 0.02F, 0.20F, d.impact_latch_s);
   c.impact_refractory_s =
       bounded(c.impact_refractory_s, c.impact_latch_s, 0.50F, d.impact_refractory_s);
-  c.double_tap_max_interval_s =
-      bounded(c.double_tap_max_interval_s, c.impact_refractory_s + 0.05F, 1.0F,
-              d.double_tap_max_interval_s);
+  c.double_tap_max_interval_s = bounded(c.double_tap_max_interval_s, c.impact_refractory_s + 0.05F,
+                                        1.0F, d.double_tap_max_interval_s);
   c.adaptive_stationary_hold_s =
       bounded(c.adaptive_stationary_hold_s, 0.5F, 30.0F, d.adaptive_stationary_hold_s);
   c.adaptive_bias_time_constant_s =
@@ -133,13 +132,14 @@ float elapsed(const std::uint64_t now, const std::uint64_t then) {
   return static_cast<float>(now - then) * kMicrosToSeconds;
 }
 
-void fill_orientation(MotionFeatures &out, const Vec3 &gravity_unit, const float gravity_reference) {
+void fill_orientation(MotionFeatures &out, const Vec3 &gravity_unit,
+                      const float gravity_reference) {
   out.orientation = gravity_unit;
   out.gravity_g = scale(gravity_unit, gravity_reference);
   out.gravity_magnitude_g = gravity_reference;
   out.roll_deg = std::atan2(gravity_unit.y, gravity_unit.z) * kRadToDeg;
   out.pitch_deg = std::atan2(-gravity_unit.x, std::sqrt(gravity_unit.y * gravity_unit.y +
-                                                      gravity_unit.z * gravity_unit.z)) *
+                                                        gravity_unit.z * gravity_unit.z)) *
                   kRadToDeg;
 }
 
@@ -217,6 +217,7 @@ const KineticMotionConfig &KineticMotionExtractor::config() const {
 MotionFeatures KineticMotionExtractor::initialize(const ImuSample &sample, const bool timing_gap) {
   const std::uint32_t gesture_sequence = last_.gesture_sequence;
   const std::uint32_t impact_sequence = last_.impact_sequence;
+  const std::uint32_t oscillation_cycle_sequence = last_.oscillation_cycle_sequence;
   const std::uint32_t timing_gap_sequence =
       timing_gap ? next_sequence(last_.timing_gap_sequence) : last_.timing_gap_sequence;
   reset_temporal();
@@ -232,20 +233,22 @@ MotionFeatures KineticMotionExtractor::initialize(const ImuSample &sample, const
   out.gyro_dps = previous_gyro_;
   out.angular_speed_dps =
       deadband(magnitude(previous_gyro_), 2.5F * calibration_.gyro_noise_floor_dps);
-  out.gravity_confidence = unit(1.0F - std::fabs(accel_magnitude - calibration_.gravity_reference_g) /
-                                         config_.gravity_confidence_tolerance_g);
+  out.gravity_confidence =
+      unit(1.0F - std::fabs(accel_magnitude - calibration_.gravity_reference_g) /
+                      config_.gravity_confidence_tolerance_g);
   fill_orientation(out, gravity_unit_, calibration_.gravity_reference_g);
   out.gesture_sequence = gesture_sequence;
   out.impact_sequence = impact_sequence;
+  out.oscillation_cycle_sequence = oscillation_cycle_sequence;
   last_ = out;
   initialized_ = true;
   return out;
 }
 
 void KineticMotionExtractor::update_oscillation(MotionFeatures &out, const float dt_s) {
-  const std::array<float, 6> channels{
-      out.linear_accel_g.x, out.linear_accel_g.y, out.linear_accel_g.z,
-      out.gyro_dps.x / 180.0F, out.gyro_dps.y / 180.0F, out.gyro_dps.z / 180.0F};
+  const std::array<float, 6> channels{out.linear_accel_g.x,    out.linear_accel_g.y,
+                                      out.linear_accel_g.z,    out.gyro_dps.x / 180.0F,
+                                      out.gyro_dps.y / 180.0F, out.gyro_dps.z / 180.0F};
   const float alpha = smoothing(dt_s, 0.035F);
   const float peak_decay = std::exp(-dt_s / 0.70F);
   for (std::size_t i = 0; i < channels.size(); ++i) {
@@ -281,8 +284,8 @@ void KineticMotionExtractor::update_oscillation(MotionFeatures &out, const float
                                  half_period <= 1.5F * oscillation_half_period_s_);
         if (consistent) {
           oscillation_half_period_s_ = oscillation_half_period_s_ == 0.0F
-                                          ? half_period
-                                          : 0.7F * oscillation_half_period_s_ + 0.3F * half_period;
+                                           ? half_period
+                                           : 0.7F * oscillation_half_period_s_ + 0.3F * half_period;
           out.oscillation_confidence = unit(out.oscillation_confidence + 0.30F);
         } else {
           oscillation_half_period_s_ = half_period;
@@ -292,6 +295,11 @@ void KineticMotionExtractor::update_oscillation(MotionFeatures &out, const float
         oscillation_half_period_s_ = 0.0F;
         out.oscillation_confidence = 0.0F;
       }
+    }
+    if (sign > 0 && oscillation_sign_ < 0 && oscillation_half_period_s_ > 0.0F &&
+        out.oscillation_confidence >= 0.45F) {
+      out.oscillation_cycle_sequence = next_sequence(out.oscillation_cycle_sequence);
+      out.oscillation_cycle_timestamp_us = out.timestamp_us;
     }
     last_crossing_us_ = out.timestamp_us;
     oscillation_sign_ = sign;
@@ -319,7 +327,7 @@ void KineticMotionExtractor::update_oscillation(MotionFeatures &out, const float
 }
 
 void KineticMotionExtractor::emit_gesture(MotionFeatures &out, const MotionGesture gesture,
-                                         const float strength) {
+                                          const float strength) {
   out.gesture = gesture;
   out.gesture_event = true;
   out.gesture_sequence = next_sequence(out.gesture_sequence);
@@ -328,7 +336,7 @@ void KineticMotionExtractor::emit_gesture(MotionFeatures &out, const MotionGestu
 }
 
 void KineticMotionExtractor::update_gestures(MotionFeatures &out, const float dt_s,
-                                            const bool new_impact) {
+                                             const bool new_impact) {
   const bool spin = out.angular_speed_dps >= 75.0F;
   spin_elapsed_s_ = spin ? spin_elapsed_s_ + dt_s : 0.0F;
   if (out.angular_speed_dps < 45.0F) {
@@ -349,9 +357,8 @@ void KineticMotionExtractor::update_gestures(MotionFeatures &out, const float dt
   }
 
   if (new_impact) {
-    const bool double_tap = previous_tap_us_ != 0U &&
-                            elapsed(out.timestamp_us, previous_tap_us_) <=
-                                config_.double_tap_max_interval_s;
+    const bool double_tap = previous_tap_us_ != 0U && elapsed(out.timestamp_us, previous_tap_us_) <=
+                                                          config_.double_tap_max_interval_s;
     emit_gesture(out, double_tap ? MotionGesture::kDoubleTap : MotionGesture::kTap,
                  out.impact_strength);
     previous_tap_us_ = double_tap ? 0U : out.timestamp_us;
@@ -372,9 +379,9 @@ void KineticMotionExtractor::update_gestures(MotionFeatures &out, const float dt
 }
 
 MotionFeatures KineticMotionExtractor::process(const ImuSample &sample) {
-  const bool in_range =
-      finite_sample(sample) && bounded_vec(sample.accel_g, config_.input_accel_limit_g) &&
-      bounded_vec(sample.gyro_dps, config_.input_gyro_limit_dps);
+  const bool in_range = finite_sample(sample) &&
+                        bounded_vec(sample.accel_g, config_.input_accel_limit_g) &&
+                        bounded_vec(sample.gyro_dps, config_.input_gyro_limit_dps);
   const bool ordered = !initialized_ || sample.timestamp_us > last_.timestamp_us;
   if (!in_range || !ordered ||
       (initialized_ && elapsed(sample.timestamp_us, last_.timestamp_us) < config_.minimum_dt_s)) {
@@ -429,23 +436,25 @@ MotionFeatures KineticMotionExtractor::process(const ImuSample &sample) {
   const float angular_accel = magnitude(subtract(out.gyro_dps, previous_gyro_)) / dt_s;
   out.angular_accel_dps2 += smoothing(dt_s, 0.025F) * (angular_accel - out.angular_accel_dps2);
   const float squared_speed = out.angular_speed_dps * out.angular_speed_dps;
-  out.rotational_energy_dps2 += smoothing(dt_s, 0.20F) * (squared_speed - out.rotational_energy_dps2);
+  out.rotational_energy_dps2 +=
+      smoothing(dt_s, 0.20F) * (squared_speed - out.rotational_energy_dps2);
 
-  out.motion_energy_instant = out.linear_accel_magnitude_g + 0.025F * out.jerk_g_per_s +
-                              0.0125F * out.angular_speed_dps;
+  out.motion_energy_instant =
+      out.linear_accel_magnitude_g + 0.025F * out.jerk_g_per_s + 0.0125F * out.angular_speed_dps;
   out.motion_energy_smoothed += smoothing(dt_s, config_.energy_smoothing_time_constant_s) *
                                 (out.motion_energy_instant - out.motion_energy_smoothed);
   const float activity_target = unit(out.motion_energy_instant / 3.0F);
   const float activity_tau = activity_target > out.activity_envelope ? 0.035F : 0.80F;
-  out.activity_envelope += smoothing(dt_s, activity_tau) * (activity_target - out.activity_envelope);
+  out.activity_envelope +=
+      smoothing(dt_s, activity_tau) * (activity_target - out.activity_envelope);
   out.activity_envelope = unit(out.activity_envelope);
 
   const bool new_impact =
       raw_linear >= config_.impact_accel_threshold_g &&
       raw_jerk >= config_.impact_jerk_threshold_g_per_s &&
       accel_magnitude >= 0.60F * calibration_.gravity_reference_g &&
-      (out.impact_sequence == 0U || elapsed(sample.timestamp_us, out.impact_timestamp_us) >=
-                                      config_.impact_refractory_s);
+      (out.impact_sequence == 0U ||
+       elapsed(sample.timestamp_us, out.impact_timestamp_us) >= config_.impact_refractory_s);
   if (new_impact) {
     out.impact_sequence = next_sequence(out.impact_sequence);
     out.impact_timestamp_us = sample.timestamp_us;
@@ -460,7 +469,7 @@ MotionFeatures KineticMotionExtractor::process(const ImuSample &sample) {
       std::max(config_.stillness_accel_threshold_g, 3.0F * calibration_.accel_noise_floor_g);
   const float gyro_quiet_limit = config_.stillness_gyro_threshold_dps;
   const bool quiet = raw_linear <= accel_quiet_limit && gyro_magnitude <= gyro_quiet_limit &&
-                      norm_confidence >= 0.85F && !out.impact;
+                     norm_confidence >= 0.85F && !out.impact;
   if (quiet) {
     quiet_elapsed_s_ = std::min(quiet_elapsed_s_ + dt_s, 3600.0F);
   } else if (raw_linear > accel_quiet_limit * 1.5F || gyro_magnitude > gyro_quiet_limit * 1.5F ||
@@ -474,14 +483,14 @@ MotionFeatures KineticMotionExtractor::process(const ImuSample &sample) {
   // Adapt only small residual gyro offsets after a continuous stricter quiet
   // window. Gravity and noise floors never learn sustained motion away.
   const bool adaptive_quiet = quiet && gyro_magnitude <= 0.35F && raw_linear <= 0.015F &&
-                               raw_jerk <= 3.0F && angular_accel <= 20.0F;
+                              raw_jerk <= 3.0F && angular_accel <= 20.0F;
   adaptive_quiet_s_ = adaptive_quiet ? std::min(adaptive_quiet_s_ + dt_s, 3600.0F) : 0.0F;
   if (config_.adaptive_calibration && adaptive_quiet_s_ >= config_.adaptive_stationary_hold_s) {
     const float alpha = smoothing(dt_s, config_.adaptive_bias_time_constant_s);
     const float max_step = config_.adaptive_bias_max_rate_dps_per_s * dt_s;
     const float max_deviation = config_.adaptive_bias_max_deviation_dps;
     const auto adapt = [alpha, max_step, max_deviation](const float bias, const float original,
-                                                     const float residual_gyro) {
+                                                        const float residual_gyro) {
       return std::clamp(bias + std::clamp(alpha * residual_gyro, -max_step, max_step),
                         original - max_deviation, original + max_deviation);
     };

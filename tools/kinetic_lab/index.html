@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Kinetic Lab · WLEDIMUUDP</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Kinetic Lab home">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span><strong>KINETIC LAB</strong><small>WLEDIMUUDP · physical expression, synthetic spectrum</small></span>
+    </a>
+    <div class="top-actions">
+      <span class="pill quiet"><span class="status-dot"></span>OFFLINE EVALUATOR</span>
+      <button id="exportExperiment" class="button secondary" disabled>Save experiment</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar" aria-label="Instrument and trace settings">
+      <section class="control-block">
+        <div class="section-label"><span>01</span><h2>Choose an instrument</h2></div>
+        <div id="profileButtons" class="profiles" role="group" aria-label="Motion instruments"></div>
+        <p id="profileNote" class="hint"></p>
+      </section>
+
+      <section class="control-block">
+        <div class="section-label"><span>02</span><h2>Shape the response</h2></div>
+        <label class="slider-label" for="sensitivity"><span>Motion sensitivity</span><output id="sensitivityValue">1.00×</output></label>
+        <input id="sensitivity" type="range" min="0.25" max="4" step="0.05" value="1">
+        <label class="slider-label" for="gain"><span>Output gain</span><output id="gainValue">1.00×</output></label>
+        <input id="gain" type="range" min="0" max="2" step="0.05" value="1">
+        <label class="slider-label" for="response"><span>Response speed</span><output id="responseValue">1.00×</output></label>
+        <input id="response" type="range" min="0.25" max="4" step="0.05" value="1">
+        <label class="slider-label" for="spectralMotion"><span>Spectral movement</span><output id="spectralMotionValue">70%</output></label>
+        <input id="spectralMotion" type="range" min="0" max="1" step="0.05" value="0.7">
+        <p id="controlNote" class="hint">Controls change the native mapping. Higher response means faster envelopes.</p>
+      </section>
+
+      <section class="control-block">
+        <div class="section-label"><span>03</span><h2>Explore a motion score</h2></div>
+        <label class="sr-only" for="score">Synthetic sensor score</label>
+        <select id="score"></select>
+        <p id="scoreNote" class="hint"></p>
+        <details class="compact-details">
+          <summary>Author the sensor stimulus</summary>
+          <div class="two-controls">
+            <label>Duration (s)<input id="duration" type="number" min="8" max="120" step="1" value="18"></label>
+            <label>Tempo (BPM)<input id="tempo" type="number" min="40" max="180" step="1" value="108"></label>
+            <label>Intensity<input id="intensity" type="number" min="0.1" max="1.5" step="0.1" value="1"></label>
+            <label>Seed<input id="seed" type="number" min="0" max="4294967295" step="1" value="17"></label>
+          </div>
+        </details>
+        <div class="button-row">
+          <button id="generate" class="button primary">Load score</button>
+          <button id="importTrace" class="button secondary">Import trace</button>
+        </div>
+        <input id="traceFile" type="file" accept=".csv,.json,application/json,text/csv" class="sr-only">
+        <p class="hint">Scores and the gesture pad create synthetic IMU input. Import a recorded trace to inspect actual sensor samples.</p>
+      </section>
+
+      <details class="control-block advanced">
+        <summary>Calibration &amp; transport model</summary>
+        <label>Calibration
+          <select id="calibration">
+            <option value="auto">Recorded calibration, otherwise startup</option>
+            <option value="startup">Require stationary startup window</option>
+            <option value="reference">Explicit reference calibration</option>
+          </select>
+        </label>
+        <label>Packet ceiling (Hz)<input id="rate" type="number" min="1" max="50" step="1" value="50"></label>
+        <label class="check-label"><input id="outageEnabled" type="checkbox">Model a Wi-Fi outage</label>
+        <div class="two-controls">
+          <label>From (s)<input id="outageStart" type="number" min="0" max="119" step="0.1" value="8" disabled></label>
+          <label>Until (s)<input id="outageEnd" type="number" min="0.1" max="120" step="0.1" value="10" disabled></label>
+        </div>
+        <p class="hint">This models sender eligibility while mapping continues. It sends no packets and makes no claim about RF delivery.</p>
+        <button id="exportFirmware" class="button secondary" disabled>Firmware settings</button>
+        <p class="hint">Download credential-free instrument.local.hpp, copy it into config/, then rebuild your chosen firmware profile. This never installs or flashes firmware.</p>
+      </details>
+      <div class="sidebar-foot"><span id="engineBadge" class="status-text">Connecting to native engine…</span><p>All spectra are synthetic control signals. No microphone measurements.</p></div>
+    </aside>
+
+    <main>
+      <div class="page-heading">
+        <div><div class="eyebrow">MOTION → EXPRESSION</div><h1 id="instrumentTitle">Kinetic performance</h1><p id="traceCaption">Loading the shared firmware engine.</p></div>
+        <div class="heading-actions"><span id="sourceBadge" class="pill">SOURCE NOT LOADED</span><button id="compare" class="button secondary" disabled>Compare all profiles</button></div>
+      </div>
+
+      <div id="notice" class="notice" role="status" aria-live="polite">Starting the offline laboratory…</div>
+
+      <div class="visual-grid">
+        <section class="card light-card" aria-labelledby="lightTitle">
+          <div class="card-heading"><div><h2 id="lightTitle">Illustrative lighting</h2><p>A visual sketch from the generated fields</p></div><div class="segmented" role="group" aria-label="Illustration style"><button data-view="ribbon" aria-pressed="true">Ribbon</button><button data-view="ring" aria-pressed="false">Ring</button></div></div>
+          <div class="light-stage"><canvas id="lightView" aria-label="Illustrative lighting response; not a WLED effect emulator"></canvas><div class="stage-readouts"><span id="gestureTag" class="tag">NO GESTURE</span><span id="peakTag" class="tag">PEAK 0</span><span id="transportTag" class="tag">NO EMISSION</span></div></div>
+          <p class="evidence-note">Illustrative response only · not a stock-WLED renderer · physical lighting remains unobserved</p>
+        </section>
+
+        <section class="card spectrum-card" aria-labelledby="spectrumTitle">
+          <div class="card-heading"><div><h2 id="spectrumTitle">Synthetic spectrum</h2><p>Actual <code>fftResult[16]</code> packet bytes</p></div><span class="small-badge">0–254</span></div>
+          <canvas id="spectrum" aria-label="Sixteen synthetic spectrum bands" role="img"></canvas>
+          <div id="spectrumAccessible" class="sr-only"></div>
+          <div class="spectrum-footer"><span>Low ← synthetic band index → High</span><strong id="centroid">—</strong></div>
+        </section>
+      </div>
+
+      <section class="metrics" aria-label="Native motion features">
+        <div class="metric"><span>Linear acceleration</span><strong id="accelMetric">—</strong><small>Gravity removed · g</small></div>
+        <div class="metric"><span>Angular speed</span><strong id="spinMetric">—</strong><small>Corrected gyro · deg/s</small></div>
+        <div class="metric"><span>Tilt · roll / pitch</span><strong id="tiltMetric">—</strong><small>Tilt estimate · no absolute heading</small></div>
+        <div class="metric"><span>Qualified oscillation</span><strong id="cadenceMetric">—</strong><small id="cadenceConfidence">No qualified cadence</small></div>
+      </section>
+
+      <section class="card timeline-card" aria-labelledby="timelineTitle">
+        <div class="card-heading"><div><h2 id="timelineTitle">The motion phrase</h2><p id="timelineCaption">Scrub exact generated frames; calibration and events stay visible.</p></div><div class="legend"><span class="raw">Raw</span><span class="smooth">Smoothed</span><span class="event">Gesture</span></div></div>
+        <canvas id="timeline" aria-label="Generated raw and smoothed levels across the trace; click to seek" tabindex="0"></canvas>
+        <div class="transport">
+          <button id="rewind" class="icon-button" title="Rewind" aria-label="Rewind to start" disabled>↤</button>
+          <button id="play" class="button primary play-button" disabled>Play</button>
+          <label class="sr-only" for="scrub">Trace time</label><input id="scrub" type="range" min="0" max="1" step="0.001" value="0" disabled>
+          <output id="timeReadout">0.00 / 0.00 s</output>
+          <label class="sr-only" for="speed">Playback speed</label><select id="speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+          <button id="loop" class="toggle-button" aria-pressed="true" title="Loop playback">Loop</button>
+        </div>
+        <div id="runSummary" class="run-summary">No generated frames yet.</div>
+      </section>
+
+      <details id="padPanel" class="card pad-card">
+        <summary>Create a motion trace <span>Pointer → synthetic IMU → native firmware pipeline</span></summary>
+        <div class="pad-content">
+          <div><canvas id="motionPad" tabindex="0" aria-label="Synthetic gesture pad. Move pointer or arrow keys to tilt; Space strikes while recording."></canvas></div>
+          <div class="pad-copy"><h3>Play the gesture pad</h3><p>Start recording, move the pointer to tilt, and press <kbd>Space</kbd> or Strike for an impact. Arrow keys also move the tilt target.</p><p>The recording includes two seconds of synthetic stillness for calibration. Body rotation and gravity are generated from the pad; this is not a sensor capture.</p><div class="button-row"><button id="record" class="button primary">Record gesture</button><button id="strike" class="button secondary" disabled>Strike</button><button id="spinPad" class="toggle-button" aria-pressed="false" disabled>Spin</button></div><p id="recordStatus" class="hint">Up to 30 seconds · 200 Hz authored sensor samples</p></div>
+        </div>
+      </details>
+
+      <section id="comparisonPanel" class="card comparison-card" hidden aria-labelledby="comparisonTitle">
+        <div class="card-heading"><div><h2 id="comparisonTitle">Same motion. Different instruments.</h2><p>Shared input and calibration; each curve comes from the actual C++ mapper.</p></div><button id="closeComparison" class="icon-button" aria-label="Close comparison">×</button></div>
+        <canvas id="comparisonPlot" role="img" aria-label="Comparison of generated smoothed level for all five profiles"></canvas>
+        <div class="table-scroll"><table class="comparison-table"><thead><tr><th>Profile</th><th>Peak frames</th><th>Mean level</th><th>Maximum</th><th>Generated frames</th><th></th></tr></thead><tbody id="comparisonRows"></tbody></table></div>
+        <p class="evidence-note">Differences describe generated control signals. They do not rank perceived quality on a physical WLED effect.</p>
+      </section>
+
+      <section class="card packet-card" aria-labelledby="packetTitle">
+        <div class="card-heading"><div><h2 id="packetTitle">Inside the actual packet</h2><p id="packetCaption">Audio Sync V2 · 44 bytes · little-endian binary32</p></div><div class="button-row"><button id="copyHex" class="button secondary" disabled>Copy hex</button><button id="exportPackets" class="button secondary" disabled>Save packets</button></div></div>
+        <div class="packet-grid">
+          <div class="table-scroll"><table class="packet-table"><thead><tr><th>Offset</th><th>Field</th><th>Decoded value</th></tr></thead><tbody id="packetRows"></tbody></table></div>
+          <div class="byte-panel"><div class="byte-heading"><span>Exact encoder output</span><span id="frameIndex">FRAME —</span></div><div id="byteGrid" class="byte-grid" aria-label="Packet bytes by offset"></div><code id="hexValue" class="hex-value">No generated packet selected.</code><p class="hint">Hover or focus a field to locate its bytes. Reserved bytes remain zero. The frequency-like fields encode artistic controls, not acoustic measurements.</p></div>
+        </div>
+      </section>
+
+      <details class="card evidence-card">
+        <summary>Replay provenance &amp; calibration <span>Trace, engine and packet SHA-256</span></summary>
+        <div class="evidence-content"><div id="provenance"></div><div><h3>Calibration and input events</h3><ul id="eventLog" class="event-log"></ul></div></div>
+        <p class="evidence-note">Every replay starts with fresh processing state. A recorded calibration preserves its parameters; it does not reconstruct the firmware filter history before capture. Initial transients may therefore differ from live operation.</p>
+        <div class="button-row evidence-actions"><button id="exportTrace" class="button secondary" disabled>Save sensor trace</button><button id="exportReplay" class="button secondary" disabled>Save replay evidence</button></div>
+      </details>
+      <footer>WLEDIMUUDP · Kinetic Light Renaissance 002 <span>Local computation. No Wi-Fi credentials. No UDP transmission.</span></footer>
+    </main>
+  </div>
+</body>
+</html>

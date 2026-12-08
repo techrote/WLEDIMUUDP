@@ -30,11 +30,13 @@ enum class KineticTraceKind : std::uint8_t {
 };
 
 inline constexpr std::array<const char *, 14> kKineticTraceNames{
-    "still",      "tilt-sweep", "full-roll", "spin", "sway", "shake", "tap", "double-tap",
-    "flick",      "motion-then-still", "bias-drift", "sample-gap", "freefall", "invalid-range"};
+    "still",      "tilt-sweep", "full-roll",  "spin",         "sway",
+    "shake",      "tap",        "double-tap", "flick",        "motion-then-still",
+    "bias-drift", "sample-gap", "freefall",   "invalid-range"};
 
-inline motion::ImuSample kinetic_trace_sample(const KineticTraceKind kind, const std::uint64_t index,
-                                               const std::uint64_t step_us = 5000U) {
+inline motion::ImuSample kinetic_trace_sample(const KineticTraceKind kind,
+                                              const std::uint64_t index,
+                                              const std::uint64_t step_us = 5000U) {
   constexpr float kPi = 3.14159265358979323846F;
   constexpr float kDegrees = 180.0F / kPi;
   const float t = static_cast<float>(index * step_us) * 1.0e-6F;
@@ -49,9 +51,8 @@ inline motion::ImuSample kinetic_trace_sample(const KineticTraceKind kind, const
   case KineticTraceKind::kTiltSweep: {
     const float progress = std::min(u / 3.0F, 1.0F);
     const float angle = (kPi / 3.0F) * 0.5F * (1.0F - std::cos(kPi * progress));
-    const float rate = u < 3.0F ? (kPi / 3.0F) * 0.5F * (kPi / 3.0F) *
-                                     std::sin(kPi * progress) * kDegrees
-                              : 0.0F;
+    const float rate =
+        u < 3.0F ? (kPi / 3.0F) * 0.5F * (kPi / 3.0F) * std::sin(kPi * progress) * kDegrees : 0.0F;
     sample.accel_g = {-std::sin(angle), 0.0F, std::cos(angle)};
     sample.gyro_dps.y = rate;
     break;
@@ -128,8 +129,8 @@ inline motion::ImuSample kinetic_trace_sample(const KineticTraceKind kind, const
 }
 
 inline std::vector<motion::ImuSample> make_kinetic_trace(const KineticTraceKind kind,
-                                                       const std::uint64_t duration_us = 8000000U,
-                                                       const std::uint64_t step_us = 5000U) {
+                                                         const std::uint64_t duration_us = 8000000U,
+                                                         const std::uint64_t step_us = 5000U) {
   std::vector<motion::ImuSample> result;
   const auto count = duration_us / step_us;
   result.reserve(static_cast<std::size_t>(count));

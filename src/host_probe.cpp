@@ -100,7 +100,8 @@ int run_send(const HostOptions &options) {
     }
   }
 
-  const auto period = std::chrono::microseconds((1000000U + options.rate_hz - 1U) / options.rate_hz);
+  const auto period =
+      std::chrono::microseconds((1000000U + options.rate_hz - 1U) / options.rate_hz);
   auto next_send = std::chrono::steady_clock::now();
   std::uint32_t sent = 0;
 
@@ -130,11 +131,11 @@ int run_send(const HostOptions &options) {
                   << " major_peak=" << frame.major_peak << '\n';
       }
     }
-
   }
 
   if (!options.dry_run) {
-    std::cout << "send complete: " << sent << " packet(s), rate ceiling=" << options.rate_hz << " Hz\n";
+    std::cout << "send complete: " << sent << " packet(s), rate ceiling=" << options.rate_hz
+              << " Hz\n";
   }
   return 0;
 }

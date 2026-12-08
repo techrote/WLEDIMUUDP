@@ -33,8 +33,7 @@ using wledimuudp::motion::Vec3;
 using wledimuudp::protocol::AudioSyncV2Packet;
 using wledimuudp::protocol::SyntheticAudioFrame;
 
-constexpr std::string_view kCsvHeader =
-    "timestamp_us,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,valid";
+constexpr std::string_view kCsvHeader = "timestamp_us,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,valid";
 constexpr std::size_t kMaximumSamples = 30000U;
 constexpr std::size_t kMaximumLineBytes = 512U;
 constexpr std::size_t kMaximumComments = 256U;
@@ -105,8 +104,7 @@ bool split_fields(std::string_view text, std::array<std::string_view, N> &fields
 
 bool parse_calibration(std::string_view text, MotionCalibration &out) {
   std::array<std::string_view, 6U> fields{};
-  return split_fields(text, fields) &&
-         parse_float(fields[0], -10.0F, 10.0F, out.gyro_bias_dps.x) &&
+  return split_fields(text, fields) && parse_float(fields[0], -10.0F, 10.0F, out.gyro_bias_dps.x) &&
          parse_float(fields[1], -10.0F, 10.0F, out.gyro_bias_dps.y) &&
          parse_float(fields[2], -10.0F, 10.0F, out.gyro_bias_dps.z) &&
          parse_float(fields[3], 0.5F, 1.5F, out.gravity_reference_g) &&
@@ -321,7 +319,8 @@ void config_json(const Options &options) {
 }
 
 void features_json(const MotionFeatures &value) {
-  std::cout << "{\"input_valid\":" << value.input_valid << ",\"orientation\":";
+  std::cout << "{\"timestamp_us\":" << value.timestamp_us
+            << ",\"input_valid\":" << value.input_valid << ",\"orientation\":";
   vector_json(value.orientation);
   std::cout << ",\"gravity_g\":";
   vector_json(value.gravity_g);
@@ -337,8 +336,8 @@ void features_json(const MotionFeatures &value) {
             << ",\"energy_smoothed\":" << value.motion_energy_smoothed
             << ",\"impact\":" << value.impact << ",\"still\":" << value.still
             << ",\"stillness_confidence\":" << value.stillness_confidence
-            << ",\"kinetic_valid\":" << value.kinetic_valid
-            << ",\"roll_deg\":" << value.roll_deg << ",\"pitch_deg\":" << value.pitch_deg
+            << ",\"kinetic_valid\":" << value.kinetic_valid << ",\"roll_deg\":" << value.roll_deg
+            << ",\"pitch_deg\":" << value.pitch_deg
             << ",\"rotational_energy_dps2\":" << value.rotational_energy_dps2
             << ",\"angular_accel_dps2\":" << value.angular_accel_dps2
             << ",\"impact_strength\":" << value.impact_strength
@@ -347,12 +346,14 @@ void features_json(const MotionFeatures &value) {
             << ",\"oscillation_hz\":" << value.oscillation_hz
             << ",\"oscillation_confidence\":" << value.oscillation_confidence
             << ",\"oscillation_phase\":" << value.oscillation_phase
+            << ",\"oscillation_cycle_sequence\":" << value.oscillation_cycle_sequence
+            << ",\"oscillation_cycle_timestamp_us\":" << value.oscillation_cycle_timestamp_us
             << ",\"activity_envelope\":" << value.activity_envelope
             << ",\"stationary_duration_s\":" << value.stationary_duration_s
             << ",\"adaptive_calibration_active\":" << value.adaptive_calibration_active
             << ",\"timing_gap\":" << value.timing_gap
-            << ",\"timing_gap_sequence\":" << value.timing_gap_sequence
-            << ",\"gesture\":\"" << wledimuudp::motion::motion_gesture_name(value.gesture)
+            << ",\"timing_gap_sequence\":" << value.timing_gap_sequence << ",\"gesture\":\""
+            << wledimuudp::motion::motion_gesture_name(value.gesture)
             << "\",\"gesture_event\":" << value.gesture_event
             << ",\"gesture_strength\":" << value.gesture_strength
             << ",\"gesture_sequence\":" << value.gesture_sequence
@@ -363,10 +364,10 @@ void packet_json(const AudioSyncV2Packet &packet) {
   // Readouts are decoded from canonical bytes, including encoder sanitisation.
   const auto decoded = wledimuudp::protocol::decode_audio_sync_v2(packet);
   const auto &frame = decoded.frame;
-  std::cout << "{\"sampleRaw\":" << frame.sample_raw << ",\"sampleSmth\":"
-            << frame.sample_smoothed << ",\"samplePeak\":" << (frame.sample_peak ? 1 : 0)
-            << ",\"FFT_Magnitude\":" << frame.magnitude << ",\"FFT_MajorPeak\":"
-            << frame.major_peak << ",\"fftResult\":[";
+  std::cout << "{\"sampleRaw\":" << frame.sample_raw << ",\"sampleSmth\":" << frame.sample_smoothed
+            << ",\"samplePeak\":" << (frame.sample_peak ? 1 : 0)
+            << ",\"FFT_Magnitude\":" << frame.magnitude << ",\"FFT_MajorPeak\":" << frame.major_peak
+            << ",\"fftResult\":[";
   for (std::size_t index = 0U; index < frame.bands.size(); ++index) {
     if (index != 0U) {
       std::cout << ',';
@@ -437,7 +438,10 @@ int replay(const Options &options, const std::vector<ImuSample> &samples) {
   std::uint64_t previous_frame_us = 0U;
   std::uint64_t minimum_frame_interval_us = std::numeric_limits<std::uint64_t>::max();
   std::uint32_t previous_gesture_sequence = 0U;
+  std::uint32_t previous_gap_sequence = 0U;
   bool invalid_span = false;
+  ImuSample latest_sample{};
+  std::uint64_t next_packet_us = origin;
 
   std::cout << "{\"type\":\"meta\",\"schema\":\"wledimuudp.kinetic-replay.v1\",\"source\":\""
             << options.source << "\",\"firmware\":\"" << wledimuudp::firmware::kFirmwareIdentity
@@ -445,66 +449,25 @@ int replay(const Options &options, const std::vector<ImuSample> &samples) {
             << "\",\"profile_name\":\""
             << wledimuudp::mapping::mapping_profile_name(options.mapping.profile)
             << "\",\"network_emission\":false,\"synthetic_spectrum\":true,\"source_samples\":"
-            << samples.size() << ",\"origin_timestamp_us\":" << origin << ",\"config\":";
+            << samples.size() << ",\"origin_timestamp_us\":" << origin
+            << ",\"scheduler\":\"independent-ideal-packet-clock\",\"config\":";
   config_json(options);
   std::cout << ",\"simulated_outage_us\": [" << options.outage_start_us << ','
             << options.outage_end_us << "]}\n";
   if (calibrated) {
     std::cout << "{\"type\":\"event\",\"event\":\"calibration\",\"t_us\":0,\"state\":\""
               << options.calibration_mode << "\",\"calibration\":";
-    calibration_json(options.calibration);
+    calibration_json(pipeline.calibration());
     std::cout << "}\n";
   }
 
-  for (const auto &sample : samples) {
-    const auto relative_us = sample.timestamp_us - origin;
-    if (!sample.valid) {
-      ++invalid_samples;
-    }
-    if (!calibrated) {
-      startup.add(sample);
-      if (startup.ready()) {
-        MotionCalibration candidate{};
-        const auto result = startup.finalize(candidate);
-        std::cout << "{\"type\":\"event\",\"event\":\"calibration\",\"t_us\":"
-                  << relative_us << ",\"state\":\"" << calibration_result_name(result) << '"';
-        if (result == CalibrationResult::kAccepted) {
-          pipeline.set_calibration(candidate);
-          calibrated = true;
-          std::cout << ",\"calibration\":";
-          calibration_json(candidate);
-        } else {
-          ++calibration_rejections;
-          startup.reset();
-        }
-        std::cout << "}\n";
-      }
-      continue;
-    }
-
-    const auto features = pipeline.process(sample);
-    if (!features.input_valid && !invalid_span) {
-      std::cout << "{\"type\":\"event\",\"event\":\"input-invalid\",\"t_us\":" << relative_us
-                << "}\n";
-    } else if (features.input_valid && invalid_span) {
-      std::cout << "{\"type\":\"event\",\"event\":\"input-recovered\",\"t_us\":"
-                << relative_us << "}\n";
-    }
-    invalid_span = !features.input_valid;
-    if (features.timing_gap) {
-      std::cout << "{\"type\":\"event\",\"event\":\"timing-gap\",\"t_us\":" << relative_us
-                << "}\n";
-    }
-    if (features.gesture_sequence != previous_gesture_sequence && features.input_valid) {
-      previous_gesture_sequence = features.gesture_sequence;
-      std::cout << "{\"type\":\"event\",\"event\":\"gesture\",\"t_us\":" << relative_us
-                << ",\"name\":\"" << wledimuudp::motion::motion_gesture_name(features.gesture)
-                << "\",\"strength\":" << features.gesture_strength << "}\n";
-    }
+  const auto emit_frame = [&](const std::uint64_t packet_timestamp_us) {
     SyntheticAudioFrame frame{};
-    if (!pipeline.generate(sample.timestamp_us, frame)) {
-      continue;
+    if (!pipeline.generate(packet_timestamp_us, frame) || !calibrated) {
+      return;
     }
+    const auto &features = pipeline.features();
+    const auto relative_us = packet_timestamp_us - origin;
     const bool connected = options.outage_end_us == 0U || relative_us < options.outage_start_us ||
                            relative_us >= options.outage_end_us;
     const bool emission_eligible = wledimuudp::firmware::can_emit_packet(
@@ -515,20 +478,80 @@ int replay(const Options &options, const std::vector<ImuSample> &samples) {
     total_smoothed += frame.sample_smoothed;
     if (generated != 0U) {
       minimum_frame_interval_us =
-          std::min(minimum_frame_interval_us, sample.timestamp_us - previous_frame_us);
+          std::min(minimum_frame_interval_us, packet_timestamp_us - previous_frame_us);
     }
-    previous_frame_us = sample.timestamp_us;
-    std::cout << "{\"type\":\"frame\",\"index\":" << generated++ << ",\"t_us\":"
-              << relative_us << ",\"timestamp_us\":" << sample.timestamp_us
-              << ",\"emission_eligible\":" << emission_eligible << ",\"sensor\":{\"accel_g\":";
-    vector_json(sample.accel_g);
+    previous_frame_us = packet_timestamp_us;
+    std::cout << "{\"type\":\"frame\",\"index\":" << generated++ << ",\"t_us\":" << relative_us
+              << ",\"timestamp_us\":" << packet_timestamp_us
+              << ",\"emission_eligible\":" << emission_eligible
+              << ",\"sensor\":{\"timestamp_us\":" << latest_sample.timestamp_us << ",\"accel_g\":";
+    vector_json(latest_sample.accel_g);
     std::cout << ",\"gyro_dps\":";
-    vector_json(sample.gyro_dps);
+    vector_json(latest_sample.gyro_dps);
     std::cout << "},\"features\":";
     features_json(features);
     std::cout << ",\"packet\":";
     packet_json(wledimuudp::protocol::encode_audio_sync_v2(frame));
     std::cout << "}\n";
+  };
+
+  for (const auto &sample : samples) {
+    // Merge two clocks: packet ticks strictly before this sample can only see
+    // earlier sensor state. A coincident sample is processed before the packet,
+    // matching the sender's service_sensor -> service_sender ordering.
+    while (next_packet_us < sample.timestamp_us) {
+      emit_frame(next_packet_us);
+      next_packet_us += pipeline.packet_period_us();
+    }
+    latest_sample = sample;
+    const auto relative_us = sample.timestamp_us - origin;
+    if (!sample.valid) {
+      ++invalid_samples;
+    }
+    if (!calibrated) {
+      startup.add(sample);
+      if (startup.ready()) {
+        MotionCalibration candidate{};
+        const auto result = startup.finalize(candidate);
+        std::cout << "{\"type\":\"event\",\"event\":\"calibration\",\"t_us\":" << relative_us
+                  << ",\"state\":\"" << calibration_result_name(result) << '"';
+        if (result == CalibrationResult::kAccepted) {
+          pipeline.set_calibration(candidate);
+          calibrated = true;
+          std::cout << ",\"calibration\":";
+          calibration_json(pipeline.calibration());
+        } else {
+          ++calibration_rejections;
+          startup.reset();
+        }
+        std::cout << "}\n";
+      }
+    } else {
+      const auto features = pipeline.process(sample);
+      if (!features.input_valid && !invalid_span) {
+        std::cout << "{\"type\":\"event\",\"event\":\"input-invalid\",\"t_us\":" << relative_us
+                  << "}\n";
+      } else if (features.input_valid && invalid_span) {
+        std::cout << "{\"type\":\"event\",\"event\":\"input-recovered\",\"t_us\":" << relative_us
+                  << "}\n";
+      }
+      invalid_span = !features.input_valid;
+      if (features.input_valid && features.timing_gap_sequence != previous_gap_sequence) {
+        previous_gap_sequence = features.timing_gap_sequence;
+        std::cout << "{\"type\":\"event\",\"event\":\"timing-gap\",\"t_us\":" << relative_us
+                  << "}\n";
+      }
+      if (features.gesture_sequence != previous_gesture_sequence && features.input_valid) {
+        previous_gesture_sequence = features.gesture_sequence;
+        std::cout << "{\"type\":\"event\",\"event\":\"gesture\",\"t_us\":" << relative_us
+                  << ",\"name\":\"" << wledimuudp::motion::motion_gesture_name(features.gesture)
+                  << "\",\"strength\":" << features.gesture_strength << "}\n";
+      }
+    }
+    if (next_packet_us == sample.timestamp_us) {
+      emit_frame(next_packet_us);
+      next_packet_us += pipeline.packet_period_us();
+    }
   }
 
   const auto duration = samples.back().timestamp_us - origin;
