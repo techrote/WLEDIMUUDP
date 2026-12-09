@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+import configparser
 import subprocess
 import sys
 from pathlib import Path
@@ -57,6 +58,17 @@ def main() -> int:
     for token in required_config_tokens:
         if token not in config:
             errors.append(f"safe configuration template missing expected token: {token}")
+
+    platform_config = configparser.ConfigParser(interpolation=None)
+    platform_config.read_string(read("platformio.ini"))
+    reference = platform_config["env:esp32s3"]
+    for key, expected in (("board_upload.flash_size", "4MB"),
+                          ("board_build.partitions", "default.csv"),
+                          ("board_build.flash_mode", "dio")):
+        if reference.get(key) != expected:
+            errors.append(f"reference Waveshare firmware requires {key} = {expected}")
+    if "-DARDUINO_USB_CDC_ON_BOOT=1" not in reference.get("build_flags", "").split():
+        errors.append("reference Waveshare firmware requires native USB CDC for serial controls/traces")
 
     tracked = tracked_files()
     forbidden_prefixes = (".pio/", ".pio-core/", "dist/", ".venv/")

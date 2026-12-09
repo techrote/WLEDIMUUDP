@@ -2,7 +2,8 @@
 
 The kinetic packager assembles Linux or Windows evaluator bundles from the
 current committed source, three already-built native tools, and five already-built
-ESP32-S3 application images. It does not compile, flash, send UDP, modify Git refs,
+ESP32-S3 application images for the reference Matrix board with 4 MB flash.
+It does not compile, flash, send UDP, modify Git refs,
 or overwrite an existing output directory. The legacy
 [single-profile release packager](../../scripts/make_release_bundle.py) retains
 its existing interface.
@@ -52,6 +53,19 @@ package checksums are local integrity records, not signed attestations against
 a malicious producer. Build execution and test results remain separate CI
 evidence. Binary header checks screen target formats; they do not prove that a
 binary will execute correctly.
+
+The firmware header must identify ESP32-S3 and 4 MB flash. This rejects the
+inherited 8 MB DevKit default before a reference-board bundle can be published.
+The check follows the pinned toolchain's image format: esptool v4.5.1 reads the
+size/frequency field from common-header byte 3, and its ESP32-S3 target inherits
+the ESP32 flash-size encoding in which 4 MB is 0x20. The high nibble must therefore
+equal 2. Every firmware payload's manifest metadata records that code and
+4,194,304 flash bytes. The firmware source uses the corresponding 4 MB partition
+layout; actual board identity remains part of manual hardware qualification.
+Primary references: [image-header reader](https://github.com/espressif/esptool/blob/v4.5.1/esptool/bin_image.py#L158-L169),
+[flash-size encoding](https://github.com/espressif/esptool/blob/v4.5.1/esptool/targets/esp32.py#L66-L76),
+[ESP32-S3 target inheritance](https://github.com/espressif/esptool/blob/v4.5.1/esptool/targets/esp32s3.py#L9-L18),
+and [PlatformIO 6.7.0 tool selection](https://github.com/platformio/platform-espressif32/blob/v6.7.0/platform.json).
 
 ## Build and package on Linux
 
@@ -179,7 +193,8 @@ source checkout and rebuild the desired profile. Keep that header and the
 resulting credential-bearing firmware private. Build/flash instructions are in
 the hardware and physical evaluation documents.
 
-The packaged firmware.bin files are application images, not merged whole-flash
+The packaged firmware.bin files target the reference board's 4 MB flash and are
+application images, not merged whole-flash
 images. Use the documented manual PlatformIO workflow for the exact board and
 profile. No packaging or evaluator command performs an upload. Physical
 operation remains unobserved until recorded on named hardware, firmware and WLED

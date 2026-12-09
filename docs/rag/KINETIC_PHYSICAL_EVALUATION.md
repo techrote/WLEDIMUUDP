@@ -82,6 +82,14 @@ artifact. Exported instrument settings contain no Wi-Fi credentials.
 For example, `python -m platformio run -e esp32s3_ambient` builds the ambient image; it does not
 flash it. The exact target declarations are in [platformio.ini](../../platformio.ini).
 
+The reference build explicitly uses 4 MB flash/partitions and native USB CDC. Confirm the actual
+board revision/flash marking and record USB enumeration and trace throughput; successful compilation
+has not established either. Use the native USB serial port, which can re-enumerate after a manual
+upload. Keep the cable connected while recording. If the host stops draining output, telemetry or
+sensor records may be dropped and counted so acquisition can continue. Record `status_dropped`
+and trace loss counters, and compare trace-on/trace-off timing. One-second status windows continue
+to advance while trace output is active.
+
 Open a serial monitor at **115200 baud** after the operator's installation. Save the boot identity,
 network target and sensor probe result. `?` prints the implemented controls:
 

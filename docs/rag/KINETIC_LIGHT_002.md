@@ -40,6 +40,8 @@ An existing scheduling edge case was corrected: anchoring to an ideal phase coul
 
 Wi-Fi disconnection suppresses emission, not motion or mapper progression. Profile/recalibration changes retain the outer send cadence. Invalid samples notify mapping even on a tick where no packet is generated. Diagnostic mode is explicit and uses a known frame; the live pipeline continues to consume motion so returning live cannot replay a queued impact. Real RF delivery and receiver processing remain observable bench questions.
 
+The hardware-source audit also corrected two inherited generic-board defaults: the Matrix requires the documented 4 MB flash layout and native USB serial, while the generic N8 target used 8 MB and UART Serial. Actual initial image headers confirmed the size mismatch. Final images are checked for 4 MB in packaging. The USB path uses fixed complete-message buffers, capacity/connection guards and a small positive driver timeout; its physical throughput/latency remains unobserved.
+
 ## Host evaluator and trace truth
 
 The C++ `kinetic_probe` is compiled from the same portable pipeline as the firmware. Replay merges independent ideal sensor and packet clocks: packet ticks before a sample use only past data, and equal-time ticks process the sample first. Every displayed field is decoded from the actual canonical packet bytes. The engine, input trace and packet stream have hashes; the server rejects replacing its engine binary during a session without restart.
@@ -64,7 +66,7 @@ The committed evidence is explicitly a development-worktree record with exact so
 | Envelope characterization | Ambient attack/release 1.060/5.620 s; Performance 0.200/1.080 s | Host synthetic response to the defined rotation-step stimulus; no physical latency claim |
 | Native/HTTP evaluator | Actual engine/HTTP tests executed, including exact bytes, strict parser, independent clocks and no network emission | Functional host correctness at the recorded engine hash; current count in CI |
 
-Host CPU measurements are separately labelled by CPU/compiler. A simulated two-hour experiment ran in about 19 seconds of host wall time. It is neither a two-hour physical soak nor ESP32 CPU profiling.
+Repeatability is scoped to the same executable, input and controls. Floating-point math and final packet bits can differ across compiler/libm/architecture builds; the canonical layout and per-build invariants remain locked. Host CPU measurements are separately labelled by CPU/compiler. A simulated two-hour experiment ran in about 19 seconds of host wall time. It is neither a two-hour physical soak nor ESP32 CPU profiling.
 
 ## Qualification and delivery
 

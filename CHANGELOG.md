@@ -15,6 +15,7 @@ Protocol and mapper identities are reported separately because a project release
 - Shared warm firmware/host pipeline, strict stale/invalid handling, minimum packet spacing after delays, UDP short-write abort and no reconnect catch-up.
 - Actual-packet offline Kinetic Lab, profile comparisons, synthetic score/pad input, illustrative lighting and provenance-aware trace/config exports.
 - Explicit serial sensor recording with CRC and sequence-loss accounting, replayable synthetic fixtures and numerical characterization.
+- Corrected inherited reference-board defaults to 4 MB flash/partitions and native USB CDC; complete-message telemetry buffering and backpressure drops protect acquisition.
 - Five selectable boot images, Linux/Windows qualification and source-bound experimental bundles; manual physical procedure and unperformed observation ledger.
 
 Physical lighting, live IMU, RF recovery and end-to-end latency remain pending until recorded. This branch does not change `VERSION` or declare a new accepted release.

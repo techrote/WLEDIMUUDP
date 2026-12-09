@@ -49,7 +49,7 @@ The detailed CLI, trace schema, bounds and browser qualification contract are in
 
 ## Build and qualify firmware
 
-The pinned firmware platform is `espressif32@6.7.0` / Arduino-ESP32 `2.0.16`.
+The pinned firmware platform is `espressif32@6.7.0` / Arduino-ESP32 `2.0.16`, with the reference Matrix's explicit **4 MB flash layout and native USB serial**. The packaged applications are checked for the correct ESP32-S3/4 MB image header.
 
 ```sh
 python scripts/release_check.py

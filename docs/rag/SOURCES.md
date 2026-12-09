@@ -1,5 +1,13 @@
 # WLEDIMUUDP — Upstream Source Provenance
 
+## Reference flash and native USB qualification
+
+Waveshare's [Matrix product documentation](https://docs.waveshare.com/ESP32-S3-Matrix) specifies 4 MB flash. The [official schematic](https://files.waveshare.com/wiki/ESP32-S3-Matrix/ESP32-S3-Matrix-Sch.pdf) identifies ESP32-S3FH4R2 and the native USB connection. In contrast, the pinned [PlatformIO 6.7.0 DevKitC-1-N8 definition](https://github.com/platformio/platform-espressif32/blob/v6.7.0/boards/esp32-s3-devkitc-1.json) defaults to 8 MB/default_8MB.csv and USB_MODE=1 without CDC_ON_BOOT. Direct inspection of the initial CI binaries confirmed their 8 MB header; the final reference target explicitly overrides flash to 4 MB and partitions to default.csv, and enables USB CDC.
+
+Arduino 2.0.16 is pinned at `54927338eb6ae00a67aba53b7f44747cf2dfd0d2`. Its [HardwareSerial header](https://github.com/espressif/arduino-esp32/blob/54927338eb6ae00a67aba53b7f44747cf2dfd0d2/cores/esp32/HardwareSerial.h) defaults CDC_ON_BOOT to zero; [HWCDC](https://github.com/espressif/arduino-esp32/blob/54927338eb6ae00a67aba53b7f44747cf2dfd0d2/cores/esp32/HWCDC.cpp) supplies Serial when hardware USB CDC is enabled. The driver's default TX queue/timeout are 256 bytes/100 ms. Its unsigned no-progress retry counter makes timeout zero unsuitable as a sole nonblocking policy. The matching [IDF 4.4.7 ring buffer](https://github.com/espressif/esp-idf/blob/38eeba213aa695aabfd6d89aa9f5078dbe5a94c3/components/esp_ringbuf/ringbuf.c) accepts zero-length byte-buffer sends, confirming that control-flow risk.
+
+The integration uses a small positive timeout, fixed formatting buffers, complete-message capacity checks and no hot-path flush. These are inspected-source safeguards; real USB enumeration, throughput and timing remain manual observations.
+
 ## KINETIC-LIGHT-002 source re-verification — 2026-12-08
 
 The parent re-inspected WLED `main` commit **`1369d27be2e85d309f78e6c11e021ffde767f97e`**, file [`usermods/audioreactive_v1/audio_reactive.cpp`](https://github.com/wled/WLED/blob/1369d27be2e85d309f78e6c11e021ffde767f97e/usermods/audioreactive_v1/audio_reactive.cpp), Git blob `a654f13eaa8543966c8aa0843064e564d721d20c`.

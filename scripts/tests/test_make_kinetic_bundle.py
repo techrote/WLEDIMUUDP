@@ -30,9 +30,10 @@ def dummy_elf(machine=62):
     return bytes(data)
 
 
-def dummy_esp(chip=9):
+def dummy_esp(chip=9, flash_size_code=2):
     data = bytearray(128)
     data[0:2] = b"\xe9\x01"
+    data[3] = flash_size_code << 4
     struct.pack_into("<H", data, 12, chip)
     data[64:64 + len(MARKER)] = MARKER
     return bytes(data)
@@ -160,6 +161,10 @@ class KineticPackagingTests(unittest.TestCase):
         self.assertFalse(manifest["physical_observation"])
         self.assertFalse(manifest["automatic_flashing"])
         self.assertEqual(set(packager.PROFILES), set(manifest["firmware_profiles"]))
+        for profile in packager.PROFILES:
+            header = manifest["files"][f"firmware/{profile}/firmware.bin"]["binary"]
+            self.assertEqual(2, header["flash_size_code"])
+            self.assertEqual(4 * 1024 * 1024, header["flash_size_bytes"])
         self.assertEqual(set(packager.TOOLS), set(manifest["native_tools"]))
         self.assertIn("docs/evidence/PACKAGING_TEST_ONLY.json", manifest["files"])
         self.assertIn("START_KINETIC_LAB.sh", manifest["files"])
@@ -304,6 +309,11 @@ class KineticPackagingTests(unittest.TestCase):
     def test_wrong_esp_target_is_rejected(self):
         self.write_artifact("esp32s3", "firmware.bin", dummy_esp(chip=0), "firmware")
         with self.assertRaisesRegex(packager.PackagingError, "ESP32-S3"):
+            self.assemble()
+
+    def test_wrong_esp_flash_capacity_is_rejected(self):
+        self.write_artifact("esp32s3", "firmware.bin", dummy_esp(flash_size_code=3), "firmware")
+        with self.assertRaisesRegex(packager.PackagingError, "flash-size header must be 4MB"):
             self.assemble()
 
     def test_firmware_input_symlink_is_rejected(self):

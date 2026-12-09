@@ -247,7 +247,13 @@ def firmware_info(data: bytes) -> dict:
     chip_id = struct.unpack_from("<H", data, 12)[0]
     if chip_id != 9:
         raise PackagingError("firmware image is not tagged for ESP32-S3")
-    return {"format": "ESP application image", "chip_id": chip_id, "segments": data[1]}
+    # esptool v4.5.1: common-header byte 3 stores flash size in its high
+    # nibble. ESP32ROM.FLASH_SIZES maps 4MB to 0x20; ESP32S3ROM inherits it.
+    flash_size_code = data[3] >> 4
+    if flash_size_code != 2:
+        raise PackagingError("firmware flash-size header must be 4MB for the reference ESP32-S3-Matrix")
+    return {"format": "ESP application image", "chip_id": chip_id, "segments": data[1],
+            "flash_size_code": flash_size_code, "flash_size_bytes": 4 * 1024 * 1024}
 
 
 def validate_build_provenance(stamp: dict, source: Source, environment: str,
@@ -387,7 +393,8 @@ def local_firmware(source: Source, stage: Path, files: dict) -> dict:
 def firmware_manifest(source: Source, images: dict, files: dict) -> dict:
     return {
         "schema": FIRMWARE_SCHEMA, "source": source.identity(), "profiles": images, "files": files,
-        "board": "Waveshare ESP32-S3-Matrix", "sensor": "QMI8658/QMI8658C",
+        "board": "Waveshare ESP32-S3-Matrix", "board_flash_bytes": 4 * 1024 * 1024,
+        "sensor": "QMI8658/QMI8658C",
         "protocol": "AudioSync-V2/00002", "tool_versions": tool_versions(),
         "public_build_policy": {
             "wifi_placeholders": "CHANGE_ME", "local_configuration_headers_absent": True,
@@ -506,7 +513,8 @@ pyserial==3.5; simulation and offline replay use only Python's standard library.
 
 ## Firmware and credentials
 
-Five compiled ESP32-S3 application images are under firmware/.
+Five compiled ESP32-S3 application images for the reference 4MB-flash Matrix
+board are under firmware/.
 They use the public CHANGE_ME Wi-Fi placeholders and do not join a Wi-Fi network.
 For a physical sender, manually configure a local credential header in a source
 checkout and rebuild the selected profile. Do not publish the resulting private
