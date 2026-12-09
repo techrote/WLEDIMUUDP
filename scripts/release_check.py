@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+import configparser
 import subprocess
 import sys
 from pathlib import Path
@@ -58,17 +59,30 @@ def main() -> int:
         if token not in config:
             errors.append(f"safe configuration template missing expected token: {token}")
 
+    platform_config = configparser.ConfigParser(interpolation=None)
+    platform_config.read_string(read("platformio.ini"))
+    reference = platform_config["env:esp32s3"]
+    for key, expected in (("board_upload.flash_size", "4MB"),
+                          ("board_build.partitions", "default.csv"),
+                          ("board_build.flash_mode", "dio")):
+        if reference.get(key) != expected:
+            errors.append(f"reference Waveshare firmware requires {key} = {expected}")
+    if "-DARDUINO_USB_CDC_ON_BOOT=1" not in reference.get("build_flags", "").split():
+        errors.append("reference Waveshare firmware requires native USB CDC for serial controls/traces")
+
     tracked = tracked_files()
-    forbidden_prefixes = (".pio/", "dist/", ".venv/")
+    forbidden_prefixes = (".pio/", ".pio-core/", "dist/", ".venv/")
     for path in tracked:
-        if path == "config/wifi.local.hpp":
-            errors.append("config/wifi.local.hpp must never be tracked")
+        if path.startswith("config/") and path.endswith(".local.hpp"):
+            errors.append(f"local configuration must never be tracked: {path}")
         if path.startswith(forbidden_prefixes):
             errors.append(f"generated build/release debris is tracked: {path}")
 
     ignore = read(".gitignore")
     if "config/wifi.local.hpp" not in ignore:
         errors.append(".gitignore must protect config/wifi.local.hpp")
+    if "config/instrument.local.hpp" not in ignore:
+        errors.append(".gitignore must protect config/instrument.local.hpp")
     if "dist/" not in ignore:
         errors.append(".gitignore must exclude generated release bundles under dist/")
 

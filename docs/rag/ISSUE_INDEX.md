@@ -1,5 +1,9 @@
 # WLEDIMUUDP — Implementation Issue Index
 
+## Current user-directed extension
+
+**KINETIC-LIGHT-RENAISSANCE-002** is tracked as [draft PR #15](https://github.com/techrote/WLEDIMUUDP/pull/15), directly from the user's mission rather than a new numbered WU issue. It extends the accepted 0.1.0 baseline with kinetic instruments/evaluator/replay/qualification. The WU issue index below is historical; PR #14 is merged at baseline `9ea807c52ae5170ef568a3bc4114dd11e198ebab`. Final source-head CI, compiled artifact inventory and pending physical rows belong to PR #15 and `KINETIC_LIGHT_002.md`.
+
 This file binds the reviewed roadmap IDs to the GitHub issues created from it.
 
 | Roadmap ID | GitHub issue | Purpose | Depends on | Milestone record |

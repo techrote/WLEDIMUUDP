@@ -25,5 +25,7 @@ static_assert(kMulticastPort > 0U, "kMulticastPort must be non-zero");
 static_assert(kPacketRateHz >= 1U && kPacketRateHz <= 50U,
               "kPacketRateHz must remain within the documented stock-WLED 1..50 Hz range");
 static_assert(kReconnectIntervalMs > 0U, "kReconnectIntervalMs must be non-zero");
+static_assert(kReconnectIntervalMs <= 0x7FFFFFFFU,
+              "kReconnectIntervalMs must fit the wrap-safe reconnect horizon");
 
 } // namespace wledimuudp::config

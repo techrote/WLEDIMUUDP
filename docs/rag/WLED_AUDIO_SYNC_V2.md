@@ -1,5 +1,13 @@
 # WLED Audio Sync V2 Compatibility Contract
 
+## KINETIC-LIGHT-002 source re-verification — 2026-12-08
+
+The parent re-inspected WLED `main` commit **`1369d27be2e85d309f78e6c11e021ffde767f97e`**, file [`usermods/audioreactive_v1/audio_reactive.cpp`](https://github.com/wled/WLED/blob/1369d27be2e85d309f78e6c11e021ffde767f97e/usermods/audioreactive_v1/audio_reactive.cpp), Git blob `a654f13eaa8543966c8aa0843064e564d721d20c`.
+
+The V2 header, 44-byte packed layout, zeroed reserved fields, sixteen bands capped at 254, multicast group `239.0.0.1` and default port `11988` remain compatible with the canonical encoder. The upstream file has moved from the historical path cited below. The latest stable release observed was **v16.0.1** (published 2026-07-07). These are inspected-source/release facts, not a physical receiver test.
+
+The [official Sound Sync documentation](https://kno.wled.ge/interfaces/udp-realtime/#sound-sync) still limits external senders to one packet per 20 ms or slower. The new scheduler enforces minimum spacing after delayed execution, rather than averaging to 50 Hz while allowing short catch-up intervals. Serial WIMU trace records are independent and never sent to WLED.
+
 ## Why this document exists
 
 WLEDIMUUDP succeeds only if stock WLED accepts its packets as ordinary network audio-sync data. This file is therefore a protocol contract, not a loose design note.

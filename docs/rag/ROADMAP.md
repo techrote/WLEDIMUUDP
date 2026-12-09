@@ -1,5 +1,11 @@
 # WLEDIMUUDP — Reviewed Implementation Roadmap
 
+## KINETIC-LIGHT-RENAISSANCE-002 — current experimental mission
+
+**User-directed mission / draft PR #15.** The accepted WU-001–007 chain below remains historical context. This mission brings demonstrated extra motion profiles and deterministic gesture heuristics into scope; those two items are no longer deferred. ML classifiers, alternative transports, custom WLED receivers, sender LEDs and provisioning services remain outside scope.
+
+Exactly three specialists cover motion analysis, expressive synthetic-spectrum mapping, and evaluator/network/replay qualification under a supervising integration parent. Current deliverables are the shared pipeline, four new instruments plus Balanced, strict stock protocol, offline evaluator, bounded recorder, replay fixtures, five firmware boot profiles, portable host bundles and a physical acceptance procedure. Source and automated evidence are tracked in `KINETIC_LIGHT_002.md`; physical acceptance remains explicitly unperformed until the observation ledger is completed. No automatic flashing or perceptual success is implied.
+
 ## Planning objective
 
 Build the smallest trustworthy path from physical IMU motion to expressive **stock WLED Audio Reactive behavior** over WLED Audio Sync V2 UDP, while keeping packet compatibility, motion semantics, hardware integration and release packaging independently testable.

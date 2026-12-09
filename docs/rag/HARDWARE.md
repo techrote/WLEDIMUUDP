@@ -22,7 +22,11 @@ The adapter may probe `0x6A` second as a generic-family recovery address, but `0
 
 The identity axis transform means `board X/Y/Z = sensor X/Y/Z` at the software boundary. This is intentionally explicit rather than baked into motion processing. Physical board-edge/sign confirmation remains a WU-006 manual validation item; if evidence shows the board convention should change, only the profile transform changes.
 
-PlatformIO compiles the board through `esp32-s3-devkitc-1` with DIO flash mode; runtime pins and IMU behavior are supplied by the WLEDIMUUDP board profile rather than by a sender-LED board package.
+PlatformIO uses `esp32-s3-devkitc-1` as a build substrate, with explicit **4 MB flash**, **DIO mode**, the pinned Arduino `default.csv` 4 MB partition table and **native USB CDC on boot**. The generic DevKitC-1-N8 defaults are not the Matrix hardware contract. The reference Matrix is documented as ESP32-S3FH4R2 with 4 MB flash, and its USB connector routes to the ESP32-S3 native USB interface. The build enables `ARDUINO_USB_CDC_ON_BOOT=1`; the pinned board substrate supplies `ARDUINO_USB_MODE=1` (hardware CDC/JTAG). No PSRAM or sender LEDs are required.
+
+KINETIC-LIGHT-002 corrected the inherited 8 MB image/partition assumption and UART-only Serial default after inspecting the pinned board definition, actual CI image headers, Waveshare documentation/schematic and Arduino 2.0.16 sources. Packaging now rejects any application image whose flash-size header is not 4 MB. This is source/build qualification, not an observed boot or USB enumeration. Primary references and the remaining manual checks are in `SOURCES.md` and `KINETIC_PHYSICAL_EVALUATION.md`.
+
+USB TX storage is configured once at startup to 4096 bytes. Periodic status and trace metadata are formatted in fixed 1536-byte storage and sent as one complete write only when connected and sufficient capacity exists. Backpressure drops whole telemetry messages/trace records; it does not queue unbounded data. The driver timeout is a small positive 1 ms because the pinned HWCDC implementation has a zero-timeout retry-counter hazard. This setting is not a measured end-to-end latency guarantee. One-second status counters advance even while tracing or disconnected, and status drops are counted. No acquisition-path flush is used.
 
 ## Required sender capabilities
 
@@ -77,7 +81,9 @@ The reference firmware performs a non-persistent stationary calibration at start
 WU-005 qualifies a 256-valid-sample window before handing values to the accepted WU-003 calibration model. A window is rejected if it observes:
 
 - gyro magnitude above 5 deg/s; or
-- accelerometer magnitude more than 0.08 g away from 1 g.
+- accelerometer magnitude more than 0.08 g away from 1 g;
+- non-monotonic/duplicate sample timestamps; or
+- acceleration direction drift above 1.5 degrees within the qualification window (KINETIC-LIGHT-002).
 
 After accumulation, calibration is also rejected if derived noise floors exceed:
 

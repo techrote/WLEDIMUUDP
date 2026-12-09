@@ -1,172 +1,136 @@
-# WLEDIMUUDP
+# WLEDIMUUDP — Kinetic Light
 
-WLEDIMUUDP is a standalone **IMU → synthetic WLED Audio Sync V2 → stock WLED** bridge.
+A standalone **IMU → synthetic WLED Audio Sync V2 → stock WLED** motion instrument.
 
-Current project release: **0.1.0**. The reference sender is a Waveshare ESP32-S3-Matrix with onboard QMI8658/QMI8658C. The sender does not require or initialise its RGB matrix, does not require a WLED fork/usermod, and does not capture microphone audio.
+Current project release: **0.1.0**. This branch adds the experimental **KINETIC-LIGHT-RENAISSANCE-002** instrument collection. The Waveshare ESP32-S3-Matrix/QMI8658 sender supplies motion-derived control data to existing stock WLED audio-reactive effects. No microphone is sampled; the sender's RGB matrix is unused.
 
-## What is implemented
+**Start with Kinetic Lab below.** It evaluates the actual C++ firmware pipeline and canonical packet encoder without hardware. The spectrum is synthetic and its lighting preview is explicitly illustrative. Physical receiver, sensor, perceptual and end-to-end latency acceptance remain pending until the [bench procedure](docs/rag/KINETIC_PHYSICAL_EVALUATION.md) is performed and recorded.
 
-The accepted WU-001 through WU-007 chain provides:
+## Five selectable instruments
 
-- explicit host-tested 44-byte WLED Audio Sync V2 (`00002\0`) encoder/decoder;
-- deterministic host `send` / `listen` / `decode` probe tooling;
-- deterministic IMU motion extraction with stationary calibration, stillness and impact semantics;
-- versioned **Balanced-v1** motion→synthetic-spectrum mapping;
-- Waveshare ESP32-S3-Matrix/QMI8658 reference adapter and board profile;
-- Wi-Fi multicast output to configurable/default `239.0.0.1:11988` at 50 Hz;
-- reconnect-safe mapper progression and explicit sensor-independent diagnostic mode;
-- bounded 1 Hz end-to-end status across sensor, mapper and network stages;
-- safe ignored local credential/configuration workflow;
-- release/version convention, clean-checkout sanity tooling and reproducible CI artifacts.
+| Serial key | Profile / CLI slug | Intended playing response | Firmware environment |
+|---|---|---|---|
+| `1` | **Balanced-v1** / `balanced` | Accepted baseline: four semantic translation, rotation, shake and impact groups; fixed constants | `esp32s3` |
+| `2` | **AmbientFlow-v1** / `ambient` | Broad moving spectral shapes, gentle gesture accents, slow attack and long release | `esp32s3_ambient` |
+| `3` | **KineticPerformance-v1** / `performance` | Faster handheld response, directional rotational sweep, translation body, flick/tap accents and shake texture | `esp32s3_performance` |
+| `4` | **Percussion-v1** / `percussion` | Short body/bright attack, double-tap accents and beats from qualified actual oscillation crossings | `esp32s3_percussion` |
+| `5` | **Orientation-v1** / `orientation` | Quiet sustained pose control with a neutral deadband and continuous gravity-vector spectral placement | `esp32s3_orientation` |
 
-WU-006 re-verified the WLED source contract on 2026-09-17 against `main` commit `06ae26db67107cb3f6a3d107a92340035991a063`; the latest stable release observed remained v16.0.1. Physical stock-WLED visual testing, board-axis confirmation, live sensor characterization and network-specific multicast behavior remain explicitly pending where recorded in `docs/rag/WU006_IMPLEMENTATION.md`.
+Every image supports runtime selection of all five instruments. The build environment selects only the boot default. Balanced retains its original numerical mapping. **Orientation deliberately sustains output while a non-neutral pose is held**; this is an explicit opt-in exception to the baseline's resting-silence behavior. Ambient has a long, decaying tail. Profile selection clears accents while retaining warm motion estimates.
 
-## Clean checkout quick start
+These are differentiated algorithms, not five gain presets. The committed [synthetic characterization](docs/rag/KINETIC_MAPPING.md#comparative-characterization) removes overall gain before comparing spectral shape. On its rotation-step stimulus, Ambient reached 90% response in 1.06 s and released to 10% in 5.62 s, versus Performance's 0.20 s and 1.08 s. These are host replay envelope measurements, not observed lighting latency.
 
-The reference development environment uses **Python 3.12**, **PlatformIO Core 6.1.18** and **clang-format 18.1.8**. PlatformIO pins Espressif32 `6.7.0` / Arduino-ESP32 `2.0.16` for the reference firmware.
+## Run the interactive evaluator
 
-Install the pinned development dependencies:
+Use Python **3.12**. Install the pinned PlatformIO **6.1.18** and clang-format **18.1.8**, then build the native engine:
 
-```powershell
+```sh
 python -m pip install -r requirements-dev.txt
 python scripts/bootstrap.py --check
+python -m platformio run -j 2 -e kinetic_probe
+python tools/kinetic_lab/server.py --open
 ```
 
-Create the local sender configuration without overwriting an existing one:
+Open the printed `http://127.0.0.1:8765/` address if a browser does not open automatically. Windows uses the same commands and discovers `program.exe`. Qualified distributable bundles include the native engine, so their launchers require Python but no compiler; see [bundle instructions](docs/rag/KINETIC_PACKAGING.md).
 
-```powershell
+Kinetic Lab provides:
+
+- deterministic motion scores and a pointer/keyboard pad that authors **synthetic IMU samples**;
+- file import, playback, scrubbing, loop/speed controls and a five-profile comparison;
+- actual C++ generated level, peak, 16 bands, magnitude, major peak and the complete **44-byte packet**;
+- hoverable packet offsets, engine/trace/packet provenance, calibration mode and sample age;
+- an explicitly illustrative ribbon/ring preview, with no claim to emulate a WLED effect;
+- an outage **eligibility model** that never sends network packets;
+- trace, experiment, replay and packet exports, plus a credential-free instrument header.
+
+The local HTTP server binds only to loopback and runs a fixed native engine with bounded inputs. It never opens an Audio Sync UDP sender, asks for Wi-Fi credentials or flashes hardware. Imported bare CSV has **unknown origin** until supplied with trustworthy provenance. Recorded calibration restarts fresh filters; it is not a snapshot of a running device's hidden state.
+
+The detailed CLI, trace schema, bounds and browser qualification contract are in [Kinetic Lab](docs/rag/KINETIC_LAB.md).
+
+## Build and qualify firmware
+
+The pinned firmware platform is `espressif32@6.7.0` / Arduino-ESP32 `2.0.16`, with the reference Matrix's explicit **4 MB flash layout and native USB serial**. The packaged applications are checked for the correct ESP32-S3/4 MB image header.
+
+```sh
+python scripts/release_check.py
+python scripts/check_format.py
+python -m platformio test -e native
+python -m platformio run -j 2 -e host_probe -e mapping_probe -e kinetic_probe
+python -m unittest discover -s tools/kinetic_lab -p 'test_*.py' -v
+python -m unittest discover -s scripts/tests -p 'test_*.py' -v
+python -m platformio run -j 2 -e esp32s3 -e esp32s3_ambient -e esp32s3_performance -e esp32s3_percussion -e esp32s3_orientation
+```
+
+CI performs clean Linux and Windows qualification, actual native/HTTP replay checks, desktop/mobile browser checks and five firmware builds. Exact results and source-bound artifacts belong to the corresponding CI run; a source document alone does not assert that a future run passed. [Testing and evidence](docs/rag/TESTING_AND_CI.md) distinguishes automated, simulated and physical results.
+
+## Configure and operate the reference sender
+
+Create the ignored credential file without overwriting existing settings:
+
+```sh
 python scripts/bootstrap.py --init-config
 ```
 
-Edit `config/wifi.local.hpp`, not the committed template. At minimum replace `kWifiSsid` and `kWifiPassword`. The local file is ignored by Git.
+Edit `config/wifi.local.hpp`: replace only your local SSID/password and, if needed, multicast target, port or rate. The default is `239.0.0.1:11988`, with a **1–50 Hz** allowed packet rate. Committed and CI-built images contain `CHANGE_ME` sentinels and intentionally do not join Wi-Fi. Build your own image with private settings before a manual upload.
 
-Run the release/configuration sanity check and the complete build/test path:
+Public expressive controls live separately in `config/instrument.example.hpp`. Copy it to ignored `config/instrument.local.hpp`, or export that file from Kinetic Lab. It contains sensitivity `0.25..4`, output gain `0..2`, response `0.25..4` and spectral movement `0..1`. Balanced ignores these controls; Orientation ignores motion sensitivity. The profile is selected by build environment or serial key, not the exported header.
 
-```powershell
-python scripts/release_check.py
-python -m platformio test -e native
-python -m platformio run -e host_probe
-python -m platformio run -e mapping_probe
-python -m platformio run -e esp32s3
-```
+**Manual operator step:** after checking the board, port, power and selected profile, upload explicitly. Replace `<PORT>` and choose the desired environment:
 
-## Flash and monitor the sender
-
-Replace `<PORT>` with the board serial port:
-
-```powershell
-python -m platformio run -e esp32s3 -t upload --upload-port <PORT>
+```sh
+python -m platformio run -e esp32s3_performance -t upload --upload-port <PORT>
 python -m platformio device monitor -p <PORT> -b 115200
 ```
 
-At startup, keep the board stationary until calibration is accepted. Runtime serial commands are:
+Keep the board still until startup calibration is accepted. Runtime serial controls:
 
-- `d` — diagnostic mode: generate/transmit a fixed known Audio Sync frame without live IMU input;
-- `l` — return to live IMU mode;
-- `r` — restart stationary calibration;
-- `?` — print command help.
+| Key | Action |
+|---|---|
+| `1`–`5` | Select instrument; clears pending accents, retains warm orientation/motion filters |
+| `+` / `-` | Increase/decrease sensitivity where applicable |
+| `[` / `]` | Decrease/increase expressive profile output gain |
+| `d` / `l` | Known-frame diagnostic mode / live motion mode |
+| `r` | Request fresh stationary calibration |
+| `?` | Show commands |
+| `T` / `t` | Start / stop optional binary sensor trace; recorder normally handles these |
 
-Runtime status reports `WLEDIMUUDP/0.1.0`, `AudioSync-V2/00002`, `Balanced-v1`, IMU/calibration state, motion/mapping summaries, generated/sent rates, Wi-Fi/local IP/target and error/reconnect counters. High-rate raw IMU logging is intentionally not part of the default release path.
+Runtime controls are volatile. Default diagnostics are bounded at 1 Hz; raw tracing is opt-in and suppresses normal serial text while active. Invalid or stale sensor input suppresses live packets. Wi-Fi loss does not freeze motion/mapping state or queue old impacts for reconnection. The scheduler enforces minimum spacing from actual emission, skips backlog and never intentionally exceeds 50 packets/s.
 
-## Configure stock WLED — prove the receiver first
+## Prove stock WLED and the network first
 
-Before debugging the IMU, prove the receiver/network path with the deterministic host probe.
+Use a stock WLED build that includes Audio Reactive support. Configure Audio Sync **Receive** on port `11988` and a LAN allowing multicast between clients. Begin at low brightness and with a comfortable effect; effect, palette, speed and intensity affect the visual result.
 
-Build the probe, then inspect a packet without sending anything:
+Inspect a deterministic packet without sending it:
 
-```powershell
-python -m platformio run -e host_probe
-.\.pio\build\host_probe\program.exe send --dry-run --pattern single-band --frames 4
+```sh
+.pio/build/host_probe/program send --dry-run --pattern single-band --frames 4
 ```
 
-On Linux/macOS use `.pio/build/host_probe/program` instead of `program.exe`.
+On Windows the executable is `.pio/build/host_probe/program.exe`. Once the operator is ready for live lighting, send bounded known patterns:
 
-Configure stock WLED Audio Sync to **Receive**, normally on UDP port `11988`, on a LAN that permits multicast/client-to-client traffic. Then send known patterns:
-
-```powershell
-.\.pio\build\host_probe\program.exe send --pattern single-band --frames 320
-.\.pio\build\host_probe\program.exe send --pattern peak-pulse --frames 80
-.\.pio\build\host_probe\program.exe send --pattern ramp --frames 160
-.\.pio\build\host_probe\program.exe send
+```sh
+.pio/build/host_probe/program send --pattern single-band --frames 320
+.pio/build/host_probe/program send --pattern peak-pulse --frames 80
+.pio/build/host_probe/program send --pattern ramp --frames 160
 ```
 
-If these fail, investigate receiver configuration, firewall/AP isolation, multicast/IGMP forwarding and packet presence **before** tuning motion behavior. Once host patterns work, use sender serial `d` to prove the firmware/network path, then `l` for live motion.
+If these fail, inspect receive configuration, packet presence, firewall/AP isolation and multicast forwarding before tuning motion. Firmware serial `d` then proves its known-frame transport path; `l` returns to motion. [Host probe](docs/rag/HOST_PROBE.md) and the [physical procedure](docs/rag/KINETIC_PHYSICAL_EVALUATION.md) give the complete sequence.
 
-See `docs/rag/HOST_PROBE.md` for the full sender/listener/decoder and troubleshooting procedure.
+## Record and replay sensor traces
 
-## Configuration model
+The optional recorder requires `pyserial==3.5` for actual serial capture; offline decoding uses only Python's standard library. Select the port explicitly after calibration:
 
-`config/wifi.example.hpp` is the safe committed template; `config/wifi.local.hpp` is the ignored local copy.
-
-The normal user-local settings are:
-
-- Wi-Fi SSID/password;
-- multicast IPv4 address, default `239.0.0.1`;
-- UDP port, default `11988`;
-- packet rate, default/max intended `50 Hz`;
-- reconnect interval, default `5000 ms`;
-- diagnostic mode on boot, default off.
-
-The first release deliberately keeps other semantics out of the credential file: **Balanced-v1** is the mapping default, WU-003 owns the accepted motion defaults, the reference board/axis transform is explicit in `kWaveshareEsp32S3Matrix`, calibration is automatic plus serial `r`, and diagnostics are a bounded 1 Hz summary. Porting the board/axes or changing mapping semantics requires corresponding tests/documentation rather than a hidden local tweak.
-
-## Host inspection tools
-
-Inspect representative Balanced-v1 output and the exact canonical packet:
-
-```powershell
-python -m platformio run -e mapping_probe
-.\.pio\build\mapping_probe\program.exe spin
-.\.pio\build\mapping_probe\program.exe tilt-left
-.\.pio\build\mapping_probe\program.exe impact
+```sh
+python -m pip install pyserial==3.5
+python scripts/record_imu.py --port <PORT> --seconds 20 --output motion-session.json
 ```
 
-Mapper presets are `still`, `sway`, `spin`, `shake`, `impact`, `tilt-left`, and `tilt-right`.
+It sends only trace start/stop commands. Opening a serial device can still reset it on some USB/driver combinations; the script does not upload or intentionally reset firmware. Capture is bounded, CRC checked, reports missing sequences and excludes credentials. Load the JSON in Kinetic Lab to replay with its recorded calibration. The serial `WIMU` format is **separate from the unchanged WLED packet format**.
 
-Decode the committed WU-001 golden packet:
+Fourteen committed synthetic CSV fixtures, with hashes and explicit provenance, live in [fixtures/kinetic](fixtures/kinetic/). The invalid-range fixture is intentionally rejected by the strict host importer and is used directly in native adversarial tests. [Numerical evidence](docs/rag/KINETIC_NUMERICAL_EVIDENCE.md) includes repeatability, bounds, rate and recovery checks, plus an accelerated synthetic two-hour bias experiment. It does not claim two hours of physical operation.
 
-```powershell
-.\.pio\build\host_probe\program.exe decode --hex "30303030320000000000803f000020400100000102030405060708090a0b0c0d0e0f0000000080410000dc43"
-```
+## Protocol and evidence
 
-## Protocol and mapping baseline
+The canonical encoder remains the sole serializer: **44 bytes**, `00002\0`, little-endian binary32 floats, peak at offset 16, sixteen `0..254` bands at 18–33, magnitude at 36 and major peak at 40. Reserved bytes stay zero. No extension, acknowledgement, proprietary receiver or raw RGB stream is added. [Protocol provenance](docs/rag/WLED_AUDIO_SYNC_V2.md) pins the inspected upstream source.
 
-The project targets stock WLED Audio Sync V2:
-
-- 44-byte payload;
-- header `00002\0`;
-- explicit little-endian IEEE-754 binary32 floats;
-- `samplePeak` at offset 16;
-- 16 GEQ bytes at offsets 18–33, each clamped to `0..254`;
-- magnitude at offset 36;
-- major peak at offset 40;
-- default multicast `239.0.0.1:11988`;
-- default/max intended cadence `50 Hz`.
-
-The canonical encoder writes the byte layout explicitly. Motion/mapping code never duplicates the packet ABI. Balanced-v1 keeps translation, rotation, shake/jerk and impact/transient energy in four semantic four-band groups; orientation shapes existing energy without creating activity at rest.
-
-## Release artifacts
-
-CI preserves the full format/native/host-tool/ESP32 build gate, runs `scripts/release_check.py`, assembles a generated `dist/WLEDIMUUDP-0.1.0` bundle and uploads it as a GitHub Actions artifact.
-
-The bundle contains the ESP32-S3 `firmware.bin`, Linux host/mapping probe binaries, safe configuration template, README/changelog/release docs and `MANIFEST.txt`. The manifest records the exact source revision, project/protocol/mapping/board identities and SHA-256 payload hashes. Generated `.pio/`, `dist/`, local credentials and virtual environments are never source-controlled.
-
-See `docs/rag/RELEASE.md` for the version convention, bundle contract and release checklist.
-
-## Authoritative documentation
-
-The RAG pack under `docs/rag/` is the implementation authority below the active issue and `AGENTS.md`:
-
-- `PROJECT.md` — scope and non-goals;
-- `ARCHITECTURE.md` — boundaries/runtime data flow;
-- `WLED_AUDIO_SYNC_V2.md` — packet compatibility contract;
-- `HOST_PROBE.md` — stock-WLED host probe and troubleshooting;
-- `MOTION_MAPPING.md` — motion + Balanced-v1 semantics;
-- `HARDWARE.md` — reference hardware/profile;
-- `TESTING_AND_CI.md` — automated/physical evidence rules;
-- `SOURCES.md` — upstream source provenance;
-- `WU005_IMPLEMENTATION.md` — sender hardware/runtime contract;
-- `WU006_IMPLEMENTATION.md` — integration diagnostics and physical compatibility matrix;
-- `RELEASE.md` — 0.1.0 setup, packaging, versioning and release checklist;
-- `ROADMAP.md` / `ISSUE_INDEX.md` — accepted implementation campaign.
-
-`CHANGELOG.md` records project release history. `VERSION` is the canonical project-version text consumed by release checks and packaging.
+The [mission record](docs/rag/KINETIC_LIGHT_002.md) ties implementation decisions to evidence and remaining acceptance work. The [architecture](docs/rag/ARCHITECTURE.md), [motion contract](docs/rag/KINETIC_MOTION.md), [mapping contract](docs/rag/KINETIC_MAPPING.md), [packaging](docs/rag/KINETIC_PACKAGING.md), [release baseline](docs/rag/RELEASE.md) and [changelog](CHANGELOG.md) describe the complete system. `VERSION` remains `0.1.0`; this experimental branch is not a declaration of a newly accepted release.

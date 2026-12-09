@@ -1,0 +1,86 @@
+{
+  "evidence": "synthetic host execution; no physical lighting observation",
+  "metrics": {
+    "normalized_l1": "L1 distance between sum-normalized band vectors; range 0..2.",
+    "peak_latency": "From authored tap onset to first generated samplePeak at 50Hz; no sensor/network/display latency.",
+    "pose": "Mean output at 12..14s of a held 60 degree roll, after the 2..4s ramp.",
+    "qualification": "All 6 new-profile pairs need >=10 shared active frames and mean normalized L1>=0.10; no aesthetic claim.",
+    "response": "First 10/90 percent crossings of mean synthetic RMS in 5.5..6.0s for a 2..6s rotation step.",
+    "rms_matched_l2": "RMS of band differences after each frame has been scaled to unit RMS.",
+    "shape": "Per-frame normalized bands on identical shared stimuli; RMS>=8 in both profiles."
+  },
+  "packet_rate_hz": 50,
+  "probe_sha256": "4692069a5669d112fa5987309ceeec6a060d054d7597cf99ca76091439b8809a",
+  "profile_count": 5,
+  "schema": "wledimuudp.profile-characterization.v1",
+  "source_sha256": {
+    "lib/WledImuUdpCore/include/wledimuudp/audio_sync_v2.hpp": "88549e1bdfbde38adae0121a89e8f88759dc08d51598f14da94c55fd0ded65a3",
+    "lib/WledImuUdpCore/src/audio_sync_v2.cpp": "180be0eb5557394dc2cc7979a0a4eeff0087b7a199406263db08663d2a6b18c1",
+    "lib/WledImuUdpFirmware/include/wledimuudp/firmware_support.hpp": "c05fa5147d21e557152d24b3a27cbf9dbc6b68c3cfd0ddc2dac6b37a9cd1ee20",
+    "lib/WledImuUdpFirmware/include/wledimuudp/instrument_pipeline.hpp": "14174abd62d2b7473539178c796a5fb9a21cba1389318348e09b9e976e3b207a",
+    "lib/WledImuUdpFirmware/include/wledimuudp/sensor_trace.hpp": "741cb0ec5a770e33dc5f20036e9f4ba738617b86a5318aff0970a713dfb59858",
+    "lib/WledImuUdpFirmware/src/firmware_support.cpp": "19fc5c45f31986028709efa08dec2931b01603f3bf5b4a4ad4f214b3d2dee1a8",
+    "lib/WledImuUdpFirmware/src/instrument_pipeline.cpp": "d1a287c443257eaeb37a0ecd3d8198e2d86485fba8faab8277e4b0f860e95a3f",
+    "lib/WledImuUdpFirmware/src/sensor_trace.cpp": "3f2f564080d115990b867f1b054f49d87ab71ae61218bdf85b81b29887ab91f9",
+    "lib/WledImuUdpHost/include/wledimuudp/host_probe.hpp": "8073232a8000e663813ee9d1b2a904fdfdbf278a3dd741c9f201b30657877bb1",
+    "lib/WledImuUdpHost/src/host_probe.cpp": "9513e8ba0a26d4bb168d8d8b9ff805c7b658d76091b9e9dbe8539700f5cc08b1",
+    "lib/WledImuUdpMapping/include/wledimuudp/synthetic_audio_mapper.hpp": "03fb93129cf49bbb7c11fe0eafccf1b3c779f6637f73ad9fb49f5dca4c88940a",
+    "lib/WledImuUdpMapping/src/kinetic_audio_mapper.cpp": "6b8ef480020a8cd5143f96f91e60e3d7fdddaa36aed394bd43c8aec810740a1c",
+    "lib/WledImuUdpMapping/src/synthetic_audio_mapper.cpp": "f8723c92d9cf2af536d9819f2af187645c64de619d1b5982ac01947aa1a26f06",
+    "lib/WledImuUdpMotion/include/wledimuudp/kinetic_motion.hpp": "82129357655ec8817ce0fd3e3a697a9785afe4aea93fece5b0228794cb8d8838",
+    "lib/WledImuUdpMotion/include/wledimuudp/motion_features.hpp": "cfa738d3769c8c24d861b69158b50739108f046aed37f2df96542bf3dacb254c",
+    "lib/WledImuUdpMotion/src/kinetic_motion.cpp": "04779008391aa7d20f57cfe0dfebdc7180bece4f3e15c94cc5ea96fe93175a06",
+    "lib/WledImuUdpMotion/src/motion_features.cpp": "d14db87bfc0911c126663f40ea87d13385723c889fbab99caddd1c2d57ca432a",
+    "scripts/characterize_kinetic_mapping.py": "276e00e53fbd469c90ee26acf76c2f1b22d740e4c38a61fae08fb15f28981159",
+    "src/host_probe.cpp": "7d459ee78fe11cca740611dada29846b78667b5e588e2c22455b1cc2e65a64ad",
+    "src/kinetic_probe.cpp": "786538646728bea3de7d96f907e845e92f38e59dfade97838c8f09478fa865cb",
+    "src/main.cpp": "0e2bc845a9b9bdd75030be50392a9378b40cc45e5e6a2f53085174675bd56f58",
+    "src/mapping_probe.cpp": "2162ef75cb5e458aebfcb2879d8ca454ab50bc85e3a535ea3a9ee2cf8d45ccbe",
+    "src/qmi8658_adapter.cpp": "06c67b8e9887f2f9f8b34ee3324b4252503064da9bca63a6a653f74033ba1b67",
+    "src/qmi8658_adapter.hpp": "08ee7b95aeb607f4cc609ab1fb6aca2c5eec74c155ab14746f2a6bcc5e8bdf33"
+  },
+  "status": "pass",
+  "stimuli": [
+    {
+      "duration_s": 40,
+      "generator": "kinetic-profile-characterization-v1",
+      "kind": "synthetic",
+      "note": "Authored calibrated-unit sensor stimulus; no physical IMU or lighting observation.",
+      "quiet_lead_in_s": 2,
+      "sensor_hz": 200,
+      "sha256": "a2a3f2a270ca6adc59a94593f94321edf06a3d79579e9160d0ec88263da1dc3a",
+      "stimulus": "common-phrase"
+    },
+    {
+      "duration_s": 16,
+      "generator": "kinetic-profile-characterization-v1",
+      "kind": "synthetic",
+      "note": "Authored calibrated-unit sensor stimulus; no physical IMU or lighting observation.",
+      "quiet_lead_in_s": 2,
+      "sensor_hz": 200,
+      "sha256": "1c66182d707b0040ea68cda1ba3eb9af5d737bf3eab187bb3ee97390589d5de0",
+      "stimulus": "rotation-step"
+    },
+    {
+      "duration_s": 8,
+      "generator": "kinetic-profile-characterization-v1",
+      "kind": "synthetic",
+      "note": "Authored calibrated-unit sensor stimulus; no physical IMU or lighting observation.",
+      "quiet_lead_in_s": 2,
+      "sensor_hz": 200,
+      "sha256": "e7941a7b5e1ec006d1a217ece9eb00fee76a76ca32377bf9d8d2b9ee28532183",
+      "stimulus": "tap"
+    },
+    {
+      "duration_s": 24,
+      "generator": "kinetic-profile-characterization-v1",
+      "kind": "synthetic",
+      "note": "Authored calibrated-unit sensor stimulus; no physical IMU or lighting observation.",
+      "quiet_lead_in_s": 2,
+      "sensor_hz": 200,
+      "sha256": "f2a6a7e27bb148312f3094d722542ff24b7c77f39dfa18be8422b29f95763bf6",
+      "stimulus": "tilt-hold"
+    }
+  ],
+  "stimulus_count": 4
+}

@@ -1,5 +1,17 @@
 # WLEDIMUUDP — Testing, CI and Release-Evidence Contract
 
+## KINETIC-LIGHT-002 qualification extension
+
+The 0.1.0 gates below are retained. The experimental branch additionally requires all kinetic native tests, a warning-clean native `kinetic_probe`, actual replay/HTTP evaluator tests, serial decoder tests, all five ESP32-S3 boot-profile builds, portable Windows native executables, Chromium/Firefox desktop and mobile browser checks, and complete source-bound Linux/Windows bundles.
+
+Browser checks use Playwright 1.57.0 and exercise actual C++ output, packet fields/bytes, playback, controls, profile comparison, exports, outage eligibility, synthetic gesture-pad input, unknown-source CSV, malformed input, layout overflow and console/CSP errors. Screenshots alone are not a PASS. Browser reports are written only after all assertions succeed; partial evidence is labelled by the absence of a PASS report.
+
+CI checks out the actual PR source head. `source_revision` is that checkout; `ci_revision` remains the GitHub event revision and can be the synthetic merge ref. A successful source-head build must not be described as a build of a different tree. Linux and Windows repeat the native and Python gates. Windows additionally runs executables with compiler directories removed from PATH. Linux firmware handoff and Windows bundles must match source commit/tree and hashes.
+
+The committed development evidence is under `docs/evidence/kinetic-light-002/`: numerical repeated replay and adaptive-bias experiments, plus gain-normalized spectral/envelope characterization. It records exact source/executable hashes and is not retroactively relabelled as final PR-head evidence. CI-generated final evidence and artifact manifests identify their own source. The two-hour synthetic bias experiment advances simulated time in seconds of host execution; it is not a physical soak test.
+
+Unperformed physical observations stay pending under `KINETIC_PHYSICAL_EVALUATION.md`. Host CPU timings do not establish ESP32 budget, packet emission timestamps do not establish LED latency, and source-level ABI conformance does not establish reception on a particular LAN.
+
 ## Purpose
 
 The project must remain diagnosable without conflating packet ABI, motion semantics, mapping, hardware integration, networking and packaging. Automated evidence is never promoted into a physical-hardware compatibility claim.

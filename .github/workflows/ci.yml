@@ -5,14 +5,20 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: wledimuudp-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -46,28 +52,42 @@ jobs:
           rm config/wifi.local.hpp
 
       - name: Check formatting
-        shell: bash
-        run: |
-          mapfile -d '' files < <(find lib src test config -type f \( -name '*.cpp' -o -name '*.hpp' \) -print0)
-          clang-format --dry-run --Werror "${files[@]}"
+        run: python scripts/check_format.py
 
       - name: Run native tests
         run: python -m platformio test -e native
 
       - name: Build host Audio Sync probe
-        run: python -m platformio run -e host_probe
+        run: python -m platformio run -j 2 -e host_probe
 
       - name: Smoke-test host probe
         run: ./.pio/build/host_probe/program send --dry-run --pattern single-band --frames 2
 
       - name: Build motion mapper probe
-        run: python -m platformio run -e mapping_probe
+        run: python -m platformio run -j 2 -e mapping_probe
 
       - name: Smoke-test motion mapper probe
         run: ./.pio/build/mapping_probe/program spin
 
-      - name: Build ESP32-S3 reference firmware
-        run: python -m platformio run -e esp32s3
+      - name: Build native Kinetic Lab engine
+        run: python -m platformio run -j 2 -e kinetic_probe
+
+      - name: Qualify actual native replay and local HTTP evaluator
+        run: python -m unittest discover -s tools/kinetic_lab -p 'test_*.py' -v
+
+      - name: Qualify sensor recording decoder
+        run: python -m unittest discover -s scripts/tests -p 'test_*.py' -v
+
+      - name: Reproduce numerical and profile characterization on this source
+        run: |
+          python scripts/qualify_kinetic.py --output dist/evidence/kinetic-numerical
+          python scripts/characterize_kinetic_mapping.py --probe .pio/build/kinetic_probe/program --output dist/evidence/kinetic-characterization
+
+      - name: Build all five ESP32-S3 boot profiles
+        run: >-
+          python -m platformio run -j 2
+          -e esp32s3 -e esp32s3_ambient -e esp32s3_performance
+          -e esp32s3_percussion -e esp32s3_orientation
 
       - name: Assemble release bundle
         run: >-
@@ -83,3 +103,120 @@ jobs:
           path: dist/WLEDIMUUDP-${{ steps.release.outputs.version }}
           if-no-files-found: error
           retention-days: 14
+
+      - name: Export same-source credential-free firmware and assemble Linux instruments
+        run: |
+          python scripts/make_kinetic_bundle.py export-firmware --output dist/kinetic-firmware
+          python scripts/make_kinetic_bundle.py bundle --platform linux --output dist/WLEDIMUUDP-KINETIC-LIGHT-002-linux --include-source
+          python scripts/make_kinetic_bundle.py verify --input dist/WLEDIMUUDP-KINETIC-LIGHT-002-linux
+          tar -czf dist/WLEDIMUUDP-KINETIC-LIGHT-002-linux.tar.gz -C dist WLEDIMUUDP-KINETIC-LIGHT-002-linux
+
+      - name: Upload Linux instrument bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: WLEDIMUUDP-KINETIC-LIGHT-002-linux-${{ env.SOURCE_REVISION }}
+          path: dist/WLEDIMUUDP-KINETIC-LIGHT-002-linux.tar.gz
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload same-source firmware handoff
+        uses: actions/upload-artifact@v7
+        with:
+          name: kinetic-firmware-${{ env.SOURCE_REVISION }}
+          path: dist/kinetic-firmware
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload source-bound numerical evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kinetic-numerical-evidence-${{ env.SOURCE_REVISION }}
+          path: dist/evidence/
+          if-no-files-found: warn
+          retention-days: 90
+
+  windows:
+    needs: verify
+    runs-on: windows-latest
+    env:
+      SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - uses: msys2/setup-msys2@v2
+        id: msys
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Add compiler to native Windows PATH
+        shell: pwsh
+        run: '"${{ steps.msys.outputs.msys2-location }}\ucrt64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m platformio test -e native
+      - run: python -m platformio run -j 2 -e host_probe -e mapping_probe -e kinetic_probe
+      - run: python -m unittest discover -s tools/kinetic_lab -p 'test_*.py' -v
+      - run: python -m unittest discover -s scripts/tests -p 'test_*.py' -v
+      - name: Verify portable executables without MinGW on PATH
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          & .\.pio\build\kinetic_probe\program.exe --describe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.pio\build\host_probe\program.exe send --dry-run --pattern single-band --frames 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Download firmware from the same source build
+        uses: actions/download-artifact@v8
+        with:
+          name: kinetic-firmware-${{ env.SOURCE_REVISION }}
+          path: dist/kinetic-firmware
+      - name: Assemble and verify complete Windows instrument bundle
+        run: |
+          python scripts/make_kinetic_bundle.py bundle --platform windows --output dist/WLEDIMUUDP-KINETIC-LIGHT-002-windows --firmware-dir dist/kinetic-firmware --include-source
+          python scripts/make_kinetic_bundle.py verify --input dist/WLEDIMUUDP-KINETIC-LIGHT-002-windows
+      - name: Upload Windows instrument bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: WLEDIMUUDP-KINETIC-LIGHT-002-windows-${{ env.SOURCE_REVISION }}
+          path: dist/WLEDIMUUDP-KINETIC-LIGHT-002-windows
+          if-no-files-found: error
+          retention-days: 90
+
+  browser:
+    runs-on: ubuntu-24.04
+    env:
+      SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m platformio run -j 2 -e kinetic_probe
+      - name: Install pinned browser qualification tools
+        run: |
+          npm install --prefix dist/browser-tools --no-save --package-lock=false playwright@1.57.0
+          node dist/browser-tools/node_modules/playwright/cli.js install --with-deps chromium firefox
+      - name: Qualify desktop and mobile evaluator in Chromium and Firefox
+        env:
+          KINETIC_PLAYWRIGHT_MODULE: ${{ github.workspace }}/dist/browser-tools/node_modules/playwright
+          KINETIC_PROBE: ${{ github.workspace }}/.pio/build/kinetic_probe/program
+        run: |
+          KINETIC_BROWSER=chromium node tools/kinetic_lab/browser_smoke.cjs --spawn dist/evidence/kinetic-chromium
+          KINETIC_BROWSER=firefox node tools/kinetic_lab/browser_smoke.cjs --spawn dist/evidence/kinetic-firefox
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kinetic-browser-evidence-${{ env.SOURCE_REVISION }}
+          path: dist/evidence/
+          if-no-files-found: warn
+          retention-days: 90
