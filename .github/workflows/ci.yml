@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -78,6 +78,11 @@ jobs:
       - name: Qualify sensor recording decoder
         run: python -m unittest discover -s scripts/tests -p 'test_*.py' -v
 
+      - name: Reproduce numerical and profile characterization on this source
+        run: |
+          python scripts/qualify_kinetic.py --output dist/evidence/kinetic-numerical
+          python scripts/characterize_kinetic_mapping.py --probe .pio/build/kinetic_probe/program --output dist/evidence/kinetic-characterization
+
       - name: Build all five ESP32-S3 boot profiles
         run: >-
           python -m platformio run -j 2
@@ -99,7 +104,40 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Export same-source credential-free firmware and assemble Linux instruments
+        run: |
+          python scripts/make_kinetic_bundle.py export-firmware --output dist/kinetic-firmware
+          python scripts/make_kinetic_bundle.py bundle --platform linux --output dist/WLEDIMUUDP-KINETIC-LIGHT-002-linux --include-source
+          python scripts/make_kinetic_bundle.py verify --input dist/WLEDIMUUDP-KINETIC-LIGHT-002-linux
+          tar -czf dist/WLEDIMUUDP-KINETIC-LIGHT-002-linux.tar.gz -C dist WLEDIMUUDP-KINETIC-LIGHT-002-linux
+
+      - name: Upload Linux instrument bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: WLEDIMUUDP-KINETIC-LIGHT-002-linux-${{ env.SOURCE_REVISION }}
+          path: dist/WLEDIMUUDP-KINETIC-LIGHT-002-linux.tar.gz
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload same-source firmware handoff
+        uses: actions/upload-artifact@v7
+        with:
+          name: kinetic-firmware-${{ env.SOURCE_REVISION }}
+          path: dist/kinetic-firmware
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload source-bound numerical evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kinetic-numerical-evidence-${{ env.SOURCE_REVISION }}
+          path: dist/evidence/
+          if-no-files-found: warn
+          retention-days: 90
+
   windows:
+    needs: verify
     runs-on: windows-latest
     env:
       SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -133,21 +171,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\.pio\build\host_probe\program.exe send --dry-run --pattern single-band --frames 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Upload Windows evaluator components
+      - name: Download firmware from the same source build
+        uses: actions/download-artifact@v8
+        with:
+          name: kinetic-firmware-${{ env.SOURCE_REVISION }}
+          path: dist/kinetic-firmware
+      - name: Assemble and verify complete Windows instrument bundle
+        run: |
+          python scripts/make_kinetic_bundle.py bundle --platform windows --output dist/WLEDIMUUDP-KINETIC-LIGHT-002-windows --firmware-dir dist/kinetic-firmware --include-source
+          python scripts/make_kinetic_bundle.py verify --input dist/WLEDIMUUDP-KINETIC-LIGHT-002-windows
+      - name: Upload Windows instrument bundle
         uses: actions/upload-artifact@v7
         with:
-          name: kinetic-windows-components-${{ env.SOURCE_REVISION }}
-          path: |
-            .pio/build/host_probe/program.exe
-            .pio/build/mapping_probe/program.exe
-            .pio/build/kinetic_probe/program.exe
-            tools/kinetic_lab/
-          include-hidden-files: true
+          name: WLEDIMUUDP-KINETIC-LIGHT-002-windows-${{ env.SOURCE_REVISION }}
+          path: dist/WLEDIMUUDP-KINETIC-LIGHT-002-windows
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
 
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -177,4 +219,4 @@ jobs:
           name: kinetic-browser-evidence-${{ env.SOURCE_REVISION }}
           path: dist/evidence/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 90

@@ -16,6 +16,7 @@ from pathlib import Path
 HEADER = "timestamp_us,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,valid"
 PACKET = struct.Struct("<4sQ6fIBBH")
 MAX_SAMPLES = 30_000
+MAX_DURATION_US = 120_000_000
 MAX_BYTES = 16 * 1024 * 1024
 METADATA_PREFIX = b"# WIMU-TRACE-V1 "
 
@@ -30,6 +31,7 @@ class StreamDecoder:
         self.sequence_gaps = 0
         self.last_sequence = None
         self.last_timestamp = None
+        self.limit_discarded_records = 0
 
     def feed(self, data: bytes):
         if len(data) > MAX_BYTES:
@@ -130,13 +132,64 @@ def capture_serial(port: str, seconds: float, baud: int):
             connection.write(b"t")
         finally:
             connection.close()
-    return records[:MAX_SAMPLES], metadata, decoder
+    # A final blocking serial read can cross the requested wall-time boundary.
+    # Preserve the valid bounded recording rather than failing after acquisition.
+    if records:
+        last_allowed = records[0][0] + min(MAX_DURATION_US, int(seconds * 1_000_000))
+        bounded = [row for row in records[:MAX_SAMPLES] if row[0] <= last_allowed]
+        decoder.limit_discarded_records = len(records) - len(bounded)
+        records = bounded
+    return records, metadata, decoder
+
+
+def public_calibration(value):
+    """Validate and copy only the documented numeric calibration fields."""
+    if not isinstance(value, dict):
+        raise ValueError("capture calibration must be an object")
+    def number(item, low, high):
+        if isinstance(item, bool) or not isinstance(item, (int, float)):
+            raise ValueError("capture calibration values must be finite numbers")
+        if not math.isfinite(item) or not low <= item <= high:
+            raise ValueError("capture calibration value is outside its supported range")
+        return item
+    bias = value.get("gyro_bias_dps")
+    if not isinstance(bias, list) or len(bias) != 3:
+        raise ValueError("capture calibration requires three gyro bias values")
+    return {
+        "gyro_bias_dps": [number(v, -4096.0, 4096.0) for v in bias],
+        "gravity_reference_g": number(value.get("gravity_reference_g"), 0.5, 2.0),
+        "accel_noise_floor_g": number(value.get("accel_noise_floor_g"), 0.0, 1.0),
+        "gyro_noise_floor_dps": number(value.get("gyro_noise_floor_dps"), 0.0, 100.0),
+    }
+
+
+def public_instrument(metadata):
+    result = {}
+    if "profile" in metadata:
+        profile = metadata["profile"]
+        if not isinstance(profile, str) or profile not in (
+                "balanced", "ambient", "performance", "percussion", "orientation"):
+            raise ValueError("capture instrument profile is unsupported")
+        result["profile"] = profile
+    bounds = {"sensitivity": (0.25, 4.0), "output_gain": (0.0, 2.0),
+              "response": (0.25, 4.0), "spectral_motion": (0.0, 1.0),
+              "packet_rate_hz": (1, 50)}
+    for key, (low, high) in bounds.items():
+        if key not in metadata:
+            continue
+        value = metadata[key]
+        if (isinstance(value, bool) or not isinstance(value, (int, float)) or
+                not math.isfinite(value) or not low <= value <= high or
+                (key == "packet_rate_hz" and not isinstance(value, int))):
+            raise ValueError(f"capture instrument {key} is outside its supported numeric range")
+        result[key] = value
+    return result
 
 
 def document(records, metadata, decoder, source):
     if not records:
         raise ValueError("no complete CRC-verified sensor records")
-    if len(records) > MAX_SAMPLES or records[-1][0] - records[0][0] > 120_000_000:
+    if len(records) > MAX_SAMPLES or records[-1][0] - records[0][0] > MAX_DURATION_US:
         raise ValueError("capture exceeds 30,000 samples or 120 seconds")
     csv_text = io.StringIO(newline="")
     csv_text.write(HEADER + "\n")
@@ -154,20 +207,17 @@ def document(records, metadata, decoder, source):
             "corrupt_candidates": decoder.corrupt_candidates,
             "skipped_bytes": decoder.skipped_bytes,
             "trailing_bytes": len(decoder.buffer),
+            "limit_discarded_records": decoder.limit_discarded_records,
             "physical_lighting_observed": False,
             "replay_state": "fresh filters from recorded calibration; initial warm-up may differ",
         },
     }
     if isinstance(metadata, dict):
         calibration = metadata.get("calibration")
-        if isinstance(calibration, dict):
-            result["calibration"] = calibration
+        if calibration is not None:
+            result["calibration"] = public_calibration(calibration)
         # Copy only public instrument fields, never arbitrary device metadata.
-        result["instrument"] = {
-            key: metadata[key] for key in
-            ("profile", "sensitivity", "output_gain", "response", "spectral_motion", "packet_rate_hz")
-            if key in metadata
-        }
+        result["instrument"] = public_instrument(metadata)
     return result
 
 
@@ -195,10 +245,11 @@ def main():
             source = {"kind": "captured", "description": "Explicit serial sensor acquisition",
                       "device": args.port, "baud": args.baud}
         result = document(records, metadata, decoder, source)
-        # O_EXCL semantics protect existing recordings even if another process races.
+        # Validate JSON before creating the output. O_EXCL protects recordings
+        # even if another process races the earlier existence check.
+        encoded = json.dumps(result, indent=2, allow_nan=False) + "\n"
         with args.output.open("x", encoding="utf-8") as handle:
-            json.dump(result, handle, indent=2, allow_nan=False)
-            handle.write("\n")
+            handle.write(encoded)
         print(f"Recorded {len(records)} sensor samples -> {args.output}")
         print(f"Sequence gaps={decoder.sequence_gaps}; corrupt candidates={decoder.corrupt_candidates}")
         print("This records sensor data, not microphone audio or physical lighting observations.")

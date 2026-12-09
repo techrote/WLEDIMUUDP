@@ -157,7 +157,36 @@ The measured host object sizes were 1,304 bytes for `InstrumentPipeline` and 480
 
 ## Reproduce the run
 
-From the repository root, compile the benchmark against the same pure source used by firmware
+The bounded runner compiles a fresh snapshot of the portable source and executes the full default
+experiment:
+
+```sh
+python scripts/qualify_kinetic.py --output dist/evidence/kinetic-numerical
+```
+
+It requires a native C++17 compiler (`g++` by default, overridable with `--compiler`) and Python
+3.10 or later. Compilation and benchmark execution each have a 120-second timeout. The output
+must be absent or empty; a failed or completed evidence directory is never overwritten. The
+runner copies only its explicit portable-source/fixture allowlist into `build/source`, compiles
+there with `-O2 -Wall -Wextra -Wpedantic -Werror`, and records:
+
+- `numerical-source.json`: every copied file's SHA-256/size, Git HEAD and committed tree when
+  available, relevant working-file status, compiler, Python, platform and CPU identity;
+- `numerical-execution.json`: exact commands, timeouts/exit status, actual host wall times,
+  executable/report hashes and whether original working files changed during the isolated run;
+- `numerical-qualification.json`: a complete passing benchmark report, created only after exit
+  success, schema/full-experiment checks and verification of the unchanged source snapshot;
+- compiler and benchmark logs, the copied sources and the native executable in `build`.
+
+A failed benchmark retains `numerical-qualification.partial.json` and a failure execution record;
+partial JSON is not passing evidence. Git revision/tree metadata is contextual: the copied-file
+hashes identify what was actually compiled, including a dirty working source. The script does
+not copy configuration headers or read credentials, flash a device, open serial or send UDP.
+It identifies the accelerated 7,200-second sensor timeline separately from measured host duration.
+New runs create their own source-bound evidence; they do not retroactively replace the original
+measurement files and source identity documented above.
+
+For a direct development build, compile the benchmark against the same pure source used by firmware
 and the evaluator:
 
 ```sh
@@ -201,4 +230,6 @@ This limitation is retained rather than representing the run as a full leak-sani
 
 The numerical and sanitizer evidence supplements the repository's full native, replay, formatting
 and firmware-build gates. Physical sensor/stock-WLED observations and perceptual evaluation remain
-separate acceptance work.
+separate acceptance work. [KINETIC_PHYSICAL_EVALUATION.md](KINETIC_PHYSICAL_EVALUATION.md) defines
+that manual work and retains an empty observation ledger. In particular, host sample cost cannot
+establish physical end-to-end latency, and source compatibility cannot establish visible response.

@@ -64,7 +64,7 @@ The committed evidence is explicitly a development-worktree record with exact so
 | Envelope characterization | Ambient attack/release 1.060/5.620 s; Performance 0.200/1.080 s | Host synthetic response to the defined rotation-step stimulus; no physical latency claim |
 | Native/HTTP evaluator | Actual engine/HTTP tests executed, including exact bytes, strict parser, independent clocks and no network emission | Functional host correctness at the recorded engine hash; current count in CI |
 
-Host CPU measurements are separately labelled by CPU/compiler. A simulated two-hour experiment ran in about 19 seconds of host wall time. It is neither a two-hour physical soak nor ESP32 CPU profiling. Documentation does not claim five hours of wall time merely because that was the requested approximate working budget.
+Host CPU measurements are separately labelled by CPU/compiler. A simulated two-hour experiment ran in about 19 seconds of host wall time. It is neither a two-hour physical soak nor ESP32 CPU profiling.
 
 ## Qualification and delivery
 

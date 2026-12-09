@@ -18,7 +18,7 @@ Current project release: **0.1.0**. This branch adds the experimental **KINETIC-
 
 Every image supports runtime selection of all five instruments. The build environment selects only the boot default. Balanced retains its original numerical mapping. **Orientation deliberately sustains output while a non-neutral pose is held**; this is an explicit opt-in exception to the baseline's resting-silence behavior. Ambient has a long, decaying tail. Profile selection clears accents while retaining warm motion estimates.
 
-These are differentiated algorithms, not five gain presets. The committed [synthetic characterization](docs/rag/KINETIC_MAPPING.md#executed-synthetic-characterization) removes overall gain before comparing spectral shape. On its rotation-step stimulus, Ambient reached 90% response in 1.06 s and released to 10% in 5.62 s, versus Performance's 0.20 s and 1.08 s. These are host replay envelope measurements, not observed lighting latency.
+These are differentiated algorithms, not five gain presets. The committed [synthetic characterization](docs/rag/KINETIC_MAPPING.md#comparative-characterization) removes overall gain before comparing spectral shape. On its rotation-step stimulus, Ambient reached 90% response in 1.06 s and released to 10% in 5.62 s, versus Performance's 0.20 s and 1.08 s. These are host replay envelope measurements, not observed lighting latency.
 
 ## Run the interactive evaluator
 

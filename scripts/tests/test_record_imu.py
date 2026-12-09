@@ -3,8 +3,10 @@ import importlib.util
 import json
 import math
 import struct
+import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "record_imu.py"
@@ -87,6 +89,43 @@ class SensorRecordingTests(unittest.TestCase):
             self.assertEqual(2, len(records))
             self.assertEqual("ambient", metadata["profile"])
             self.assertEqual(0, decoder.corrupt_candidates)
+
+    def test_calibration_copies_only_public_finite_numeric_fields(self):
+        calibration = {"gyro_bias_dps": [0.0, 1.0, -1.0], "gravity_reference_g": 1.0,
+                       "accel_noise_floor_g": 0.003, "gyro_noise_floor_dps": 0.15,
+                       "private": "not-copied"}
+        self.assertNotIn("private", recorder.public_calibration(calibration))
+        for invalid in (float("nan"), True, "1.0", {"private": "not-copied"}):
+            with self.assertRaisesRegex(ValueError, "calibration"):
+                recorder.public_calibration({**calibration, "gravity_reference_g": invalid})
+
+    def test_instrument_metadata_cannot_carry_nested_or_unknown_values(self):
+        self.assertEqual({"profile": "ambient", "output_gain": 1.0},
+                         recorder.public_instrument({"profile": "ambient", "output_gain": 1.0,
+                                                     "private": "not-copied"}))
+        for invalid in ({"profile": {"private": "not-copied"}}, {"response": float("inf")},
+                        {"packet_rate_hz": True}, {"packet_rate_hz": 50.5}):
+            with self.assertRaisesRegex(ValueError, "instrument"):
+                recorder.public_instrument(invalid)
+
+    def test_explicit_capture_stops_and_preserves_bounded_final_read(self):
+        connection = mock.Mock()
+        connection.in_waiting = 88
+        connection.readline.return_value = recorder.METADATA_PREFIX + b'{"profile":"ambient"}\n'
+        connection.read.return_value = packet(100, 0) + packet(120000101, 1)
+        fake_serial = mock.Mock()
+        fake_serial.Serial.return_value = connection
+        with mock.patch.dict(sys.modules, {"serial": fake_serial}), mock.patch.object(
+                recorder.time, "monotonic", side_effect=[0, 0, 0, 0, 121]):
+            rows, metadata, decoder = recorder.capture_serial("explicit-test-port", 120, 115200)
+        self.assertEqual([100], [row[0] for row in rows])
+        self.assertEqual(1, decoder.limit_discarded_records)
+        self.assertEqual([mock.call(b"t"), mock.call(b"T"), mock.call(b"t")],
+                         connection.write.call_args_list)
+        self.assertIs(connection.dtr, False)
+        self.assertIs(connection.rts, False)
+        connection.close.assert_called_once()
+        self.assertEqual(1, recorder.document(rows, metadata, decoder, {})["capture"]["samples"])
 
     def test_empty_and_overlong_recordings_fail(self):
         decoder = recorder.StreamDecoder()

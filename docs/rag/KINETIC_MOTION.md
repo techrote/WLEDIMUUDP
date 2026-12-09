@@ -225,7 +225,9 @@ configuration sanitization, exact replay and deterministic adversarial inputs. I
 the legacy extractor keeps the new path disabled.
 
 Use the integrated native, replay, formatting and ESP32 build gates. Do not infer a physical pass
-from them. The physical procedure should record board and sensor identity, firmware source,
+from them. [KINETIC_PHYSICAL_EVALUATION.md](KINETIC_PHYSICAL_EVALUATION.md) provides the manual
+bench sequence, capture/replay instructions and an explicitly unperformed observation ledger.
+The physical procedure records board and sensor identity, firmware source,
 mounting/axis signs, sample cadence, calibration status, chosen instrument, packet rate and WLED
 release/effect/topology. Start with gentle stationary poses, a slow tilt, controlled rotation,
 sway and light taps; compare the trace/packet evidence with observed lighting. Record unexpected

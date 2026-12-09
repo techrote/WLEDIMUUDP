@@ -7,7 +7,7 @@
     balanced: { title: "Balanced reference", short: "Balanced", symbol: "≋", color: "#a2b0bf", sub: "Accepted legacy response", note: "The accepted Balanced-v1 reference keeps its original motion extractor and mapping constants." },
     ambient: { title: "Ambient flow", short: "Ambient flow", symbol: "∿", color: "#71e0cd", sub: "Slow, connected movement", note: "Gentle motion sustains overlapping spectral layers; release follows a smooth, longer decay." },
     performance: { title: "Kinetic performance", short: "Performance", symbol: "↗", color: "#6eaff6", sub: "Flicks, spins and gesture accents", note: "Rotation, translation and qualified gestures create an articulated handheld instrument." },
-    percussion: { title: "Motion percussion", short: "Percussion", symbol: "⋮", color: "#f7b375", sub: "Impacts and measured rhythm", note: "Impacts excite transient voices. Qualified motion cycles add rhythm without a free-running beat." },
+    percussion: { title: "Motion percussion", short: "Percussion", symbol: "⋮", color: "#f7b375", sub: "Impacts and detected rhythm", note: "Impacts excite transient voices. Qualified motion cycles add rhythm without a free-running beat." },
     orientation: { title: "Orientation field", short: "Orientation", symbol: "◌", color: "#d9a5ea", sub: "Quiet, deliberate tilt control", note: "An explicit position instrument: confident tilt can sustain a low synthetic level. Neutral tilt has a deadband." },
   };
   const packetFields = [
@@ -50,9 +50,12 @@
     };
   }
   function network() {
-    return $("outageEnabled").checked
-      ? { outage_start_s: Number($("outageStart").value), outage_end_s: Number($("outageEnd").value) }
-      : { outage_start_s: 0, outage_end_s: 0 };
+    if (!$("outageEnabled").checked) return { outage_start_s: 0, outage_end_s: 0 };
+    const start = Number($("outageStart").value), end = Number($("outageEnd").value);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end > 120) {
+      throw new Error("An enabled outage needs 0 ≤ From < Until ≤ 120 seconds.");
+    }
+    return { outage_start_s: start, outage_end_s: end };
   }
   function updateReadouts() {
     text("sensitivityValue", Number($("sensitivity").value).toFixed(2) + "×");
@@ -128,10 +131,10 @@
     const revision = state.revision;
     const trace = state.trace;
     const requested = config();
-    const model = network();
     if (!live) notice("Running the shared C++ motion, mapping and packet pipeline…");
     controlsReady();
     try {
+      const model = network();
       const result = await api("/api/replay", { trace, config: requested, network: model });
       if (revision !== state.revision) {
         state.needsReplay = true;
@@ -593,7 +596,12 @@
         const model = settings.network || {};
         if (Number.isFinite(model.outage_start_s) && Number.isFinite(model.outage_end_s)) {
           $("outageEnabled").checked = model.outage_end_s > 0;
-          $("outageStart").value = String(model.outage_start_s); $("outageEnd").value = String(model.outage_end_s);
+          // A disabled experiment encodes 0,0. Preserve a usable editable
+          // interval so turning the model on later does not remain disabled.
+          if (model.outage_end_s > 0) {
+            $("outageStart").value = String(model.outage_start_s);
+            $("outageEnd").value = String(model.outage_end_s);
+          }
           updateOutageControls();
         }
         updateReadouts();

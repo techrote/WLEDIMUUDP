@@ -154,6 +154,12 @@ This is a schema illustration, not physical capture evidence. Source kinds are
 `synthetic`, `captured` and `unknown`. An imported wrapper carries supplied
 provenance but is not authenticated. Raw CSV import remains `unknown`.
 
+Importing a sensor trace keeps the currently selected profile and response
+controls, so the same capture can be compared across instruments. Use its
+recorded public configuration when you want those original settings. Importing
+a saved experiment restores its profile, controls, calibration policy and
+transport model together.
+
 `scripts/record_imu.py` provides bounded binary serial recording through the
 firmware's explicit trace mode. Recording/replay retain sensor data independently
 of Wi-Fi credentials. Recorded IMU input still generates a **synthetic** spectrum;

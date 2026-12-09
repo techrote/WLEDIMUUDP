@@ -13,16 +13,18 @@ const playwright = require(process.env.KINETIC_PLAYWRIGHT_MODULE || "playwright"
 async function exercise(url, output) {
   await fs.mkdir(output, { recursive: true });
   await fs.rm(path.join(output, "report.json"), { force: true });
+  await fs.rm(path.join(output, "failure.json"), { force: true });
   const kind = process.env.KINETIC_BROWSER || "chromium";
   const launchOptions = { headless: true };
   if (process.env.KINETIC_BROWSER_EXECUTABLE) {
     launchOptions.executablePath = process.env.KINETIC_BROWSER_EXECUTABLE;
   }
   if (kind === "chromium") launchOptions.args = ["--no-sandbox", "--disable-dev-shm-usage"];
-  const browser = await playwright[kind].launch(launchOptions);
-  try {
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, reducedMotion: "reduce" });
+  let browser, page;
   const errors = [];
+  try {
+  browser = await playwright[kind].launch(launchOptions);
+  page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, reducedMotion: "reduce" });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error" && !message.text().includes("Failed to load resource")) errors.push(message.text());
@@ -179,7 +181,22 @@ async function exercise(url, output) {
     ] };
     await fs.writeFile(path.join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
     console.log(JSON.stringify(report));
-  } finally { await browser.close(); }
+  } catch (error) {
+    let readouts = null;
+    if (page && !page.isClosed()) {
+      readouts = await page.evaluate(() => Object.fromEntries(
+        ["notice", "traceCaption", "timelineCaption", "transportTag", "timeReadout"].map(id => [
+          id, document.getElementById(id)?.textContent || "",
+        ]),
+      )).catch(() => null);
+      await page.screenshot({ path: path.join(output, "failure.png"), fullPage: true, timeout: 5000 }).catch(() => {});
+    }
+    await fs.writeFile(path.join(output, "failure.json"), JSON.stringify({
+      status: "FAIL", browser: kind, platform: process.platform,
+      error: error.stack || String(error), console_errors: errors, readouts,
+    }, null, 2) + "\n");
+    throw error;
+  } finally { if (browser) await browser.close(); }
 }
 
 async function main() {
